@@ -84,16 +84,18 @@ def test_provided_unit_and_range_pass_through_verbatim():
     assert value["reference_range"] == "70 - 100"
 
 
-def test_missing_name_still_fails():
+def test_missing_name_drops_only_that_value_with_a_warning():
     payload = _payload()
     del payload["reports"][0]["important_values"][0]["name"]
-    with pytest.raises(GeminiServiceError):
-        validate_analysis_payload(payload)
+    cleaned = validate_analysis_payload(payload)
+    assert cleaned["reports"][0]["important_values"] == []
+    assert any("dropped a value entry" in warning for warning in cleaned["warnings"])
 
 
-def test_null_value_still_fails():
-    with pytest.raises(GeminiServiceError):
-        validate_analysis_payload(_payload(value=None))
+def test_null_value_drops_only_that_value_with_a_warning():
+    cleaned = validate_analysis_payload(_payload(value=None))
+    assert cleaned["reports"][0]["important_values"] == []
+    assert any("dropped a value entry" in warning for warning in cleaned["warnings"])
 
 
 @pytest.mark.parametrize("field", ["report_name", "summary", "simple_explanation"])
@@ -105,9 +107,10 @@ def test_whitespace_only_report_fields_fail(field):
 
 
 @pytest.mark.parametrize("field", ["name", "value"])
-def test_whitespace_only_important_value_fields_fail(field):
-    with pytest.raises(GeminiServiceError):
-        validate_analysis_payload(_payload(**{field: " \t "}))
+def test_whitespace_only_important_value_fields_are_dropped(field):
+    cleaned = validate_analysis_payload(_payload(**{field: " \t "}))
+    assert cleaned["reports"][0]["important_values"] == []
+    assert any("dropped a value entry" in warning for warning in cleaned["warnings"])
 
 
 def test_whitespace_only_key_finding_fails():
@@ -117,11 +120,12 @@ def test_whitespace_only_key_finding_fails():
         validate_analysis_payload(payload)
 
 
-def test_non_dict_value_entry_still_fails():
+def test_non_dict_value_entry_is_dropped_with_a_warning():
     payload = _payload()
     payload["reports"][0]["important_values"] = ["not-a-dict"]
-    with pytest.raises(GeminiServiceError):
-        validate_analysis_payload(payload)
+    cleaned = validate_analysis_payload(payload)
+    assert cleaned["reports"][0]["important_values"] == []
+    assert any("not an object" in warning for warning in cleaned["warnings"])
 
 
 def test_model_json_with_null_range_parses():

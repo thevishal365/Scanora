@@ -78,6 +78,7 @@ describe('finding-specific question suggestions', () => {
       value: '4.17',
       unit: 'million/cmm',
       reference_range: '4.7 - 6.2',
+      evaluation_status: 'below_range',
     }
     const suggestions = findingQuestionSuggestions(finding)
     expect(suggestions).toEqual([
@@ -96,6 +97,7 @@ describe('finding-specific question suggestions', () => {
       value: '450',
       unit: '10^3/uL',
       reference_range: '150 - 400',
+      evaluation_status: 'above_range',
     }
     expect(findingQuestionSuggestions(finding)).toEqual([
       'What are platelets?',

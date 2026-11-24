@@ -1,14 +1,29 @@
 import json
 import re
+from typing import Literal
 
 from pydantic import BaseModel
 
+from services.result_evaluator import EvaluationStatus, evaluate_result
 
+
+# Schema v2 adds provenance and abstention metadata to every extracted value.
+# All new fields are optional so pre-v2 payloads and stored analysis tokens
+# keep validating. The four original fields are still required and unchanged.
 class ImportantValue(BaseModel):
     name: str
     value: str
     unit: str
     reference_range: str
+    # One-based page number within the uploaded file; null when unknown.
+    page: int | None = None
+    extraction_status: Literal["clear", "unreadable", "missing"] = "clear"
+    # Flag printed next to the result (H, L, HH, LL, *, ↑, ↓); never inferred.
+    printed_flag: str | None = None
+    # Short exact text copied from the report that supports this value.
+    evidence_text: str | None = None
+    # Backend-computed; model-provided values are ignored during validation.
+    evaluation_status: EvaluationStatus | None = None
 
 
 class ReportAnalysis(BaseModel):
@@ -66,12 +81,16 @@ CHAT_SYSTEM_INSTRUCTION = (
 SYSTEM_INSTRUCTION = (
     "You are an AI assistant for understanding medical reports. "
     "Only use information visible in the provided report images or PDF documents. "
+    "Copy printed values, units, and reference ranges exactly; never replace them with "
+    "normalized, converted, or remembered ones. "
     "Do not diagnose, prescribe treatment, or invent information. "
     "Clearly state when information is unreadable, missing, or cannot be determined from the reports. "
+    "Keep extracted facts separate from your summaries and explanations, which are "
+    "interpretation and never additional measurements. "
     + REPORT_DATA_BOUNDARY_RULE
 )
 
-USER_INSTRUCTION = """These files belong to the same analysis request. Look at the report images or PDF documents directly.
+USER_INSTRUCTION = """The attached file belongs to an analysis request. Look at the report image or PDF document directly.
 
 Return JSON only, using this structure:
 {
@@ -84,10 +103,15 @@ Return JSON only, using this structure:
       "key_findings": ["Finding 1", "Finding 2"],
       "important_values": [
         {
-          "name": "Test name",
-          "value": "Value",
-          "unit": "Unit if shown",
-          "reference_range": "Reference range if shown"
+          "name": "Test name exactly as printed",
+          "value": "Result exactly as printed",
+          "unit": "Unit exactly as printed, or Not shown",
+          "reference_range": "Reference range exactly as printed, or Not shown",
+          "page": 1,
+          "extraction_status": "clear",
+          "printed_flag": "H",
+          "evidence_text": "Exact short text copied from the report",
+          "evaluation_status": null
         }
       ],
       "simple_explanation": "Explain this report in easy language."
@@ -103,10 +127,17 @@ Rules:
 - If text is unreadable, say it is unclear.
 - If something is missing, do not guess.
 - If image quality is too poor to read reliably, say so.
+- Copy the printed result, unit, and reference range exactly. Do not convert units, round numbers, add normal ranges, or replace a printed range with a standard one.
+- printed_flag must copy only a flag printed next to the result (for example H, L, HH, LL, *, ↑, ↓). Use null when no flag is printed. Never infer a flag from the reference range or from your own comparison.
+- evidence_text must be a short, exact substring copied from the report (no paraphrasing and no added interpretation). Use null when no readable text supports the value.
+- evaluation_status is assigned by the backend from the preserved fields. Always return null; do not compare numerical values or assign this status yourself.
+- extraction_status must be "clear" when the result is visible, "unreadable" when the test is printed but its result cannot be read, or "missing" when the test is listed but no result is printed. For unreadable or missing results, put "Unclear" or "Not shown" in value and do not guess.
+- page is the one-based page number within that file where the value appears. Use null when the page cannot be determined.
+- summary, key_findings, and simple_explanation are your interpretation. Do not present a number or flag there as a measured fact unless the same value also appears in important_values.
 - Explain medical terms in simple language.
 - You may suggest discussing unclear or concerning findings with a qualified healthcare professional, without giving treatment advice.
 - If a field is not shown, use "Not shown" or "Unclear" instead of making up a value.
-- Each report object must carry the exact source_id given for its file (see the per-request source list). Never invent, omit, alter, or reuse a source ID.
+- Each report object must carry the exact source_id given for its file. Never invent, omit, alter, or reuse a source ID.
 """
 USER_INSTRUCTION += "\n" + REPORT_DATA_BOUNDARY_RULE + "\n"
 
@@ -131,6 +162,35 @@ def _as_text(value) -> str | None:
 # intact while preventing one missing field from failing the whole analysis.
 MISSING_FIELD_LABEL = "Not shown"
 
+# Extraction-status vocabulary (Schema v2). "clear" means a legible result was
+# extracted; "unreadable" means the test is printed but the result cannot be
+# read; "missing" means the test is listed without a printed result.
+EXTRACTION_CLEAR = "clear"
+EXTRACTION_UNREADABLE = "unreadable"
+EXTRACTION_MISSING = "missing"
+
+EXTRACTION_STATUSES = (EXTRACTION_CLEAR, EXTRACTION_UNREADABLE, EXTRACTION_MISSING)
+
+# Model-provided synonyms are mapped onto the closed vocabulary. Anything else
+# is inferred from the result text rather than trusted as a new status.
+_STATUS_ALIASES = {
+    "clear": EXTRACTION_CLEAR,
+    "readable": EXTRACTION_CLEAR,
+    "unreadable": EXTRACTION_UNREADABLE,
+    "illegible": EXTRACTION_UNREADABLE,
+    "unclear": EXTRACTION_UNREADABLE,
+    "missing": EXTRACTION_MISSING,
+    "not shown": EXTRACTION_MISSING,
+    "absent": EXTRACTION_MISSING,
+}
+
+_UNREADABLE_RESULT_LABELS = frozenset(
+    {"unclear", "unreadable", "illegible", "not legible", "smudged", "blurred"}
+)
+_MISSING_RESULT_LABELS = frozenset(
+    {MISSING_FIELD_LABEL.casefold(), "not provided", "n/a", "na", "-", "—", ""}
+)
+
 
 def _as_optional_text(value) -> str:
     """Coerce an optional field (unit, reference_range) without failing.
@@ -142,6 +202,50 @@ def _as_optional_text(value) -> str:
     if text is None or not text.strip():
         return MISSING_FIELD_LABEL
     return text
+
+
+def _as_optional_verbatim(value) -> str | None:
+    """Preserve optional printed text (flag, evidence) verbatim; blanks are null."""
+    text = _as_text(value)
+    if text is None or not text.strip():
+        return None
+    return text.strip()
+
+
+def _as_page(value) -> int | None:
+    """Coerce a page number to a positive one-based integer, or None."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value if value >= 1 else None
+    if isinstance(value, float):
+        return int(value) if value.is_integer() and value >= 1 else None
+    if isinstance(value, str):
+        text = value.strip()
+        if text.isdigit():
+            number = int(text)
+            return number if number >= 1 else None
+    return None
+
+
+def _as_extraction_status(value, result_text: str) -> str:
+    """Map model status onto the closed vocabulary, inferring when absent.
+
+    A missing/unknown status is inferred from the result text so legacy
+    payloads ("Unclear" values) still describe themselves honestly.
+    """
+    text = _as_text(value)
+    if text is not None:
+        normalized = _STATUS_ALIASES.get(text.strip().casefold())
+        if normalized is not None:
+            return normalized
+
+    result = (result_text or "").strip().casefold()
+    if result in _UNREADABLE_RESULT_LABELS:
+        return EXTRACTION_UNREADABLE
+    if result in _MISSING_RESULT_LABELS:
+        return EXTRACTION_MISSING
+    return EXTRACTION_CLEAR
 
 
 def _as_string_list(value) -> list[str] | None:
@@ -156,11 +260,26 @@ def _as_string_list(value) -> list[str] | None:
     return items
 
 
+def _value_warnings(source_id: str, value: dict) -> list[str]:
+    status = value["extraction_status"]
+    name = value["name"]
+    warnings = []
+    if status == EXTRACTION_UNREADABLE:
+        warnings.append(f"{source_id}: value for '{name}' is unreadable.")
+    elif status == EXTRACTION_MISSING:
+        warnings.append(f"{source_id}: no result is shown for '{name}'.")
+    if value["page"] is None:
+        warnings.append(f"{source_id}: page attribution is missing for '{name}'.")
+    if value["evidence_text"] is None:
+        warnings.append(f"{source_id}: evidence text is missing for '{name}'.")
+    return warnings
+
+
 def validate_analysis_payload(
     payload: object,
     expected_source_ids: list[str] | tuple[str, ...] | None = None,
 ) -> dict:
-    """Validate a model analysis payload and return its cleaned form.
+    """Validate a model analysis payload and return its cleaned Schema v2 form.
 
     Every report must carry a non-blank source_id. When expected_source_ids
     is given (the IDs the upload layer issued for this request), the returned
@@ -168,6 +287,11 @@ def validate_analysis_payload(
     IDs — so findings can never be silently attributed to the wrong file.
     Without expected IDs (e.g. re-validating a sealed chat token), only
     presence/shape is checked.
+
+    Malformed individual value entries are dropped with a warning instead of
+    failing the whole report; malformed report-level fields still fail the
+    analysis. Missing optional metadata degrades safely, and the returned
+    top-level ``warnings`` list makes every drop or abstention explicit.
     """
     if not isinstance(payload, dict):
         raise GeminiServiceError("invalid_response")
@@ -182,6 +306,8 @@ def validate_analysis_payload(
         raise GeminiServiceError("invalid_response")
 
     cleaned_reports = []
+    seen_source_ids = set()
+    warnings: list[str] = []
     for report in reports:
         if not isinstance(report, dict):
             raise GeminiServiceError("invalid_response")
@@ -207,29 +333,70 @@ def validate_analysis_payload(
             or not isinstance(important_values, list)
         ):
             raise GeminiServiceError("invalid_response")
+        if source_id in seen_source_ids:
+            raise GeminiServiceError("invalid_response")
+        seen_source_ids.add(source_id)
 
         cleaned_values = []
         for item in important_values:
             if not isinstance(item, dict):
-                raise GeminiServiceError("invalid_response")
+                warnings.append(
+                    f"{source_id}: dropped a malformed value entry that is not an object."
+                )
+                continue
             name = _as_text(item.get("name"))
             value = _as_text(item.get("value"))
+            if name is None or not name.strip() or value is None or not value.strip():
+                warnings.append(
+                    f"{source_id}: dropped a value entry with no test name or result."
+                )
+                continue
             # unit / reference_range are optional: a missing, null, or blank
             # field degrades to "Not shown" instead of failing the analysis.
-            # name / value stay hard-required so malformed entries can never
-            # pass as misleading valid values.
+            # name / value stay hard-required so a dropped entry can never
+            # pass as a misleading valid value.
             unit = _as_optional_text(item.get("unit"))
             reference_range = _as_optional_text(item.get("reference_range"))
-            if name is None or not name.strip() or value is None or not value.strip():
-                raise GeminiServiceError("invalid_response")
-            cleaned_values.append(
-                {
-                    "name": name,
-                    "value": value,
-                    "unit": unit,
-                    "reference_range": reference_range,
-                }
-            )
+            for field in (
+                "unit",
+                "reference_range",
+                "extraction_status",
+                "printed_flag",
+                "evidence_text",
+            ):
+                if item.get(field) is not None and _as_text(item.get(field)) is None:
+                    warnings.append(
+                        f"{source_id}: ignored malformed {field} metadata for '{name}'."
+                    )
+            raw_page = item.get("page")
+            page = _as_page(raw_page)
+            if page is None and raw_page is not None and str(raw_page).strip():
+                warnings.append(
+                    f"{source_id}: ignored an invalid page number for '{name}'."
+                )
+            raw_status = _as_text(item.get("extraction_status"))
+            if (
+                raw_status is not None
+                and raw_status.strip().casefold() not in _STATUS_ALIASES
+            ):
+                warnings.append(
+                    f"{source_id}: ignored an invalid extraction status for '{name}'."
+                )
+            cleaned_value = {
+                "name": name,
+                "value": value,
+                "unit": unit,
+                "reference_range": reference_range,
+                "page": page,
+                "extraction_status": _as_extraction_status(
+                    item.get("extraction_status"), value
+                ),
+                "printed_flag": _as_optional_verbatim(item.get("printed_flag")),
+                "evidence_text": _as_optional_verbatim(item.get("evidence_text")),
+            }
+            cleaned_value["evaluation_status"] = evaluate_result(cleaned_value)
+            cleaned_values.append(cleaned_value)
+            warnings.extend(_value_warnings(source_id, cleaned_value))
 
         cleaned_reports.append(
             {
@@ -250,6 +417,7 @@ def validate_analysis_payload(
     return {
         "overall_summary": overall_summary,
         "reports": cleaned_reports,
+        "warnings": warnings,
     }
 
 

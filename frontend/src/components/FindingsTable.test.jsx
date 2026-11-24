@@ -2,8 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import AnalysisResultView from './AnalysisResultView'
 
-function attentionValue(name, value, unit, referenceRange) {
-  return { name, value, unit, reference_range: referenceRange }
+function attentionValue(name, value, unit, referenceRange, evaluationStatus = 'above_range') {
+  return {
+    name,
+    value,
+    unit,
+    reference_range: referenceRange,
+    evaluation_status: evaluationStatus,
+  }
 }
 
 const analysis = {
@@ -16,10 +22,10 @@ const analysis = {
       summary: 'Summary',
       key_findings: [],
       important_values: [
-        attentionValue('Hemoglobin', '18.1', 'g/dL', '12.0 - 16.0'),
-        attentionValue('HBsAg', 'Reactive', 'Not shown', 'Not shown'),
+        attentionValue('Hemoglobin', '18.1', 'g/dL', '12.0 - 16.0', 'above_range'),
+        attentionValue('HBsAg', 'Reactive', 'Not shown', 'Not shown', 'explicitly_flagged'),
         // Flagged by the lab marker, but no usable reference range printed.
-        attentionValue('Calcium', '9.5 H', 'mg/dL', 'Not shown'),
+        attentionValue('Calcium', '9.5 H', 'mg/dL', 'Not shown', 'explicitly_flagged'),
       ],
       simple_explanation: 'Explanation',
     },

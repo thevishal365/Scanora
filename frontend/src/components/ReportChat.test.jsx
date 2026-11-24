@@ -182,6 +182,7 @@ describe('composer prefill, expiry, and hints', () => {
             value: '4.17',
             unit: 'million/cmm',
             reference_range: '4.7 - 6.2',
+            evaluation_status: 'below_range',
           },
           nonce: 1,
         }}

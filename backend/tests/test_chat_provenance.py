@@ -33,11 +33,17 @@ def _analysis():
                         "value": "13.2",
                         "unit": "g/dL",
                         "reference_range": "12.0 - 16.0",
+                        "page": 1,
+                        "extraction_status": "clear",
+                        "printed_flag": None,
+                        "evidence_text": "Hemoglobin 13.2 g/dL 12.0 - 16.0",
+                        "evaluation_status": "within_range",
                     }
                 ],
                 "simple_explanation": "Fixture explanation",
             }
         ],
+        "warnings": [],
     }
 
 

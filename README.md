@@ -159,11 +159,13 @@ GET  /api/health
 
 Accepts one or multiple JPG/JPEG/PNG/PDF files (up to 10 MB each, up to 10 files and 30 MB total per request). Gemini analysis runs after the upload request returns, avoiding a long-lived upload HTTP request.
 
-Gemini returns a structured analysis of information in the uploaded report, including reported values and explicit flags where available.
+Gemini returns a structured analysis of information in the uploaded report. Each extracted value uses Schema v2: the original printed name, value, unit, and reference range are preserved, plus optional `page` (one-based), `extraction_status` (`clear`, `unreadable`, or `missing`), `printed_flag` (for example `H`, `L`, `HH`, `LL`, `*`, `↑`, `↓`), and `evidence_text` (a short exact quote supporting the value). Values are never normalized, converted, or inferred; the top-level `warnings` list calls out unreadable or missing values, dropped malformed entries, and missing page attribution.
+
+Each uploaded file is sent to Gemini and validated on its own, with exactly one expected source ID, then the per-file reports are combined in upload order. This prevents values from one report being attached to another report.
 
 The backend returns the structured report analysis and preserves each report's source identity. The frontend's `needsAttention.js` logic classifies values using the available reference range or explicit report flags. The main results view shows only concise bullets for attention-worthy values, including their reported value and whether they are above/below a usable range or explicitly flagged. Normal values and unable-to-evaluate values are not listed in this view; report summaries, patient-name metadata, and reference-range tables are not rendered.
 
-Analysis tasks are retained in process memory for 30 minutes, with up to four active tasks and 128 task records. Gemini analysis results are cached in process memory for one hour, up to 128 entries, using the model, prompt, file content, MIME type, and source IDs as the cache key. Cache entries and task results are transient and contain report-derived data.
+Analysis tasks are retained in process memory for 30 minutes, with up to four active tasks and 128 task records. Gemini analysis results are cached in process memory for one hour, up to 128 entries, keyed per file by the model, prompts, file content, MIME type, and source ID. Cache entries and task results are transient and contain report-derived data.
 
 The task store, task workers, rate limits, and analysis cache are process-local. A restart loses active tasks and cache entries; multiple workers or replicas do not share status or cache state. This is suitable for a single-process deployment, not a durable or horizontally scalable job system. Use a shared queue/cache and gateway-level rate limiting before scaling out.
 
@@ -316,7 +318,11 @@ Temporary processing data is cleaned up after requests where applicable.
 python -m pytest backend/tests/ -v
 ```
 
-Backend tests cover upload validation (extensions, MIME types, magic bytes, per-file/total/count limits), asynchronous analysis task creation and polling, in-memory analysis caching, mixed JPG/PNG/PDF requests, rate limiting, chat provenance and error mapping, tolerant analysis-schema validation, source provenance, retry limits, and prompt-boundary configuration. A Gemini PDF integration test is marked `integration` and skipped when `GEMINI_API_KEY` or `GEMINI_MODEL` is unset. When both are configured, the full backend test command runs it and makes a Gemini request; select it explicitly with `-m integration` when desired.
+Backend tests cover upload validation (extensions, MIME types, magic bytes, per-file/total/count limits), asynchronous analysis task creation and polling, per-file analysis caching, mixed JPG/PNG/PDF requests, rate limiting, chat provenance and error mapping, tolerant analysis-schema validation, Schema v2 page/status/flag/evidence handling, per-file source isolation, source provenance, retry limits, and prompt-boundary configuration. A Gemini PDF integration test is marked `integration` and skipped when `GEMINI_API_KEY` or `GEMINI_MODEL` is unset. When both are configured, the full backend test command runs it and makes a Gemini request; select it explicitly with `-m integration` when desired.
+
+### Accuracy Evaluation
+
+`backend/evaluation/` is an offline evaluation harness for structured extraction: synthetic ground truth, mocked model outputs, field-level metrics, page-attribution accuracy, field-level abstention accuracy, printed-flag extraction accuracy, attention-classification accuracy, and ambiguity/fabrication rates. It makes no Gemini calls. Run it from `backend/` with `python -m evaluation.runner`; see `backend/evaluation/README.md` for the dataset format and metric definitions.
 
 ### Frontend
 

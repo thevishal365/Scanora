@@ -15,6 +15,9 @@ node_modules/
 dist/
 .vite/
 
+# Evaluation output
+backend/evaluation/results/
+
 # OS / editor
 .DS_Store
 Thumbs.db

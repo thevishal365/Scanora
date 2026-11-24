@@ -33,6 +33,7 @@ function analysisResponse(id, summary) {
                   value: '18',
                   unit: 'g/dL',
                   reference_range: '12 - 16',
+                  evaluation_status: 'above_range',
                 },
               ],
               simple_explanation: 'Plain explanation',

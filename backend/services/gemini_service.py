@@ -40,19 +40,18 @@ _ANALYSIS_CACHE: OrderedDict[str, tuple[float, dict]] = OrderedDict()
 
 
 def _analysis_cache_key(
-    files: list[tuple[bytes, str]], source_ids: list[str], model: str
+    content: bytes, mime_type: str, source_id: str, model: str
 ) -> str:
     digest = hashlib.sha256()
-    for value in (model, SYSTEM_INSTRUCTION, USER_INSTRUCTION, *source_ids):
+    for value in (model, SYSTEM_INSTRUCTION, USER_INSTRUCTION, source_id):
         encoded = value.encode("utf-8")
         digest.update(len(encoded).to_bytes(8, "big"))
         digest.update(encoded)
-    for content, mime_type in files:
-        encoded_mime = mime_type.encode("utf-8")
-        digest.update(len(encoded_mime).to_bytes(8, "big"))
-        digest.update(encoded_mime)
-        digest.update(len(content).to_bytes(8, "big"))
-        digest.update(content)
+    encoded_mime = mime_type.encode("utf-8")
+    digest.update(len(encoded_mime).to_bytes(8, "big"))
+    digest.update(encoded_mime)
+    digest.update(len(content).to_bytes(8, "big"))
+    digest.update(content)
     return digest.hexdigest()
 
 
@@ -160,20 +159,26 @@ def _humanize_genai_error(error: Exception, api_key: str) -> GeminiServiceError:
     return GeminiServiceError("upstream")
 
 
-async def analyze_report_files(
-    files: list[tuple[bytes, str]],
-    source_ids: list[str] | None = None,
+def _build_instruction(source_id: str) -> str:
+    """Per-file instruction: exactly one source ID can be attached to the output."""
+    return (
+        f"{USER_INSTRUCTION}\n\n"
+        f'This request contains one file with source_id "{source_id}". '
+        "Return exactly one report object, and copy that source_id verbatim into it. "
+        "Do not invent, omit, alter, or reuse a source ID."
+    )
+
+
+async def _analyze_single_file(
+    client,
+    content: bytes,
+    mime_type: str,
+    source_id: str,
+    model: str,
+    api_key: str,
 ) -> dict:
-    if not files:
-        raise GeminiServiceError("empty_response")
-
-    # Source IDs are assigned by the upload layer (main.py) and echoed here
-    # only as a fallback for direct callers. Original filenames are never
-    # sent to the model; the opaque IDs are the provenance identity.
-    ids = list(source_ids) if source_ids else build_source_ids(len(files))
-
-    api_key, model = _settings()
-    cache_key = _analysis_cache_key(files, ids, model)
+    """Extract one file in isolation so its values cannot leak into another file."""
+    cache_key = _analysis_cache_key(content, mime_type, source_id, model)
     cached = _get_cached_analysis(cache_key)
     if cached is not None:
         return cached
@@ -181,26 +186,10 @@ async def analyze_report_files(
     # Parts are sent with their exact MIME type ("image/jpeg", "image/png", or
     # "application/pdf"), so Gemini handles images and PDF documents natively.
     # Requires a Gemini model that supports document (PDF) input.
-    listed = "\n".join(
-        f'- File {position}: source_id "{source_id}"'
-        for position, source_id in enumerate(ids, 1)
-    )
-    instruction = (
-        f"{USER_INSTRUCTION}\n\n"
-        f"The {len(ids)} attached files, in order, correspond to these source IDs:\n"
-        f"{listed}\n"
-        "Return exactly one report object per source ID, in the same order, "
-        "and copy each source_id verbatim into its report object. "
-        "Do not invent, omit, alter, or reuse a source ID."
-    )
-    parts = [types.Part.from_text(text=instruction)]
-    for content, mime_type in files:
-        parts.append(types.Part.from_bytes(data=content, mime_type=mime_type))
-
-    client = genai.Client(
-        api_key=api_key,
-        http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS),
-    )
+    parts = [
+        types.Part.from_text(text=_build_instruction(source_id)),
+        types.Part.from_bytes(data=content, mime_type=mime_type),
+    ]
 
     response = None
     for attempt in range(MAX_RETRIES + 1):
@@ -242,18 +231,69 @@ async def analyze_report_files(
     parsed = getattr(response, "parsed", None)
     if parsed is not None:
         if hasattr(parsed, "model_dump"):
-            analysis = validate_analysis_payload(parsed.model_dump(), ids)
+            analysis = validate_analysis_payload(parsed.model_dump(), [source_id])
         elif isinstance(parsed, dict):
-            analysis = validate_analysis_payload(parsed, ids)
+            analysis = validate_analysis_payload(parsed, [source_id])
         else:
             analysis = None
     else:
         analysis = None
 
     if analysis is None:
-        analysis = parse_model_json(getattr(response, "text", None), ids)
+        analysis = parse_model_json(getattr(response, "text", None), [source_id])
     _cache_analysis(cache_key, analysis)
-    return copy.deepcopy(analysis)
+    return analysis
+
+
+async def analyze_report_files(
+    files: list[tuple[bytes, str]],
+    source_ids: list[str] | None = None,
+) -> dict:
+    if not files:
+        raise GeminiServiceError("empty_response")
+
+    # Source IDs are assigned by the upload layer (main.py) and echoed here
+    # only as a fallback for direct callers. Original filenames are never
+    # sent to the model; the opaque IDs are the provenance identity.
+    ids = build_source_ids(len(files)) if source_ids is None else list(source_ids)
+    if (
+        len(ids) != len(files)
+        or any(not isinstance(source_id, str) or not source_id.strip() for source_id in ids)
+        or len(set(ids)) != len(ids)
+    ):
+        raise GeminiServiceError("invalid_response")
+
+    api_key, model = _settings()
+    client = genai.Client(
+        api_key=api_key,
+        http_options=types.HttpOptions(timeout=REQUEST_TIMEOUT_MS),
+    )
+
+    # Each file is sent and validated on its own. A single source ID is valid
+    # per call, so one report's values cannot be attributed to another file.
+    analyses = []
+    for (content, mime_type), source_id in zip(files, ids):
+        analyses.append(
+            await _analyze_single_file(
+                client, content, mime_type, source_id, model, api_key
+            )
+        )
+
+    if len(analyses) == 1:
+        return copy.deepcopy(analyses[0])
+
+    combined = {
+        "overall_summary": "\n\n".join(
+            analysis["overall_summary"] for analysis in analyses
+        ),
+        "reports": [
+            report for analysis in analyses for report in analysis["reports"]
+        ],
+        "warnings": [
+            warning for analysis in analyses for warning in analysis["warnings"]
+        ],
+    }
+    return copy.deepcopy(combined)
 
 
 CHAT_GUIDE = """The JSON below is the report context for this session. It comes from the user's currently uploaded reports.

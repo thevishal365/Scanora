@@ -2,8 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, screen, within } from '@testing-library/react'
 import AnalysisResultView from './AnalysisResultView'
 
-function value(name, result, unit, referenceRange) {
-  return { name, value: result, unit, reference_range: referenceRange }
+function value(name, result, unit, referenceRange, evaluationStatus) {
+  return {
+    name,
+    value: result,
+    unit,
+    reference_range: referenceRange,
+    evaluation_status: evaluationStatus,
+  }
 }
 
 function report(sourceId, reportName, importantValues, summary = 'Report summary') {
@@ -18,10 +24,10 @@ function report(sourceId, reportName, importantValues, summary = 'Report summary
   }
 }
 
-function renderResults(reports) {
+function renderResults(reports, warnings = []) {
   return render(
     <AnalysisResultView
-      analysis={{ overall_summary: 'Long overall summary', reports }}
+      analysis={{ overall_summary: 'Long overall summary', reports, warnings }}
       analysisId="analysis-id"
       onStartOver={() => {}}
       onOpenDisclaimer={() => {}}
@@ -41,11 +47,38 @@ afterEach(() => {
 })
 
 describe('attention-focused results', () => {
+  it('shows backend extraction warnings without requiring them in legacy responses', () => {
+    renderResults([], ['source-1: page attribution is missing for Glucose.'])
+
+    expect(screen.getByRole('status', { name: 'Extraction notes' })).toBeTruthy()
+    expect(
+      screen.getByText('source-1: page attribution is missing for Glucose.'),
+    ).toBeTruthy()
+  })
+
+  it('does not call an unreadable flagged value a finding', () => {
+    renderResults([
+      report('source-1', 'CBC', [
+        {
+          ...value('Hemoglobin', '18.1 H', 'g/dL', '12.0 - 16.0', 'unable_to_evaluate'),
+          extraction_status: 'unreadable',
+        },
+      ]),
+    ])
+
+    expect(
+      screen.getByText(
+        'No findings needing attention were identified among the values that could be evaluated.',
+      ),
+    ).toBeTruthy()
+    expect(screen.queryByRole('list', { name: 'Key findings needing attention' })).toBeNull()
+  })
+
   it('shows concise attention findings without report metadata or tables', () => {
     renderResults([
       report('source-1', 'Patient: Alex Chen — CBC', [
-        value('RBC', '4.17', 'million/cmm', '4.7 - 6.2'),
-        value('Hemoglobin', '14', 'g/dL', '12 - 16'),
+        value('RBC', '4.17', 'million/cmm', '4.7 - 6.2', 'below_range'),
+        value('Hemoglobin', '14', 'g/dL', '12 - 16', 'within_range'),
       ]),
     ])
 
@@ -72,7 +105,7 @@ describe('attention-focused results', () => {
   it('shows a concise empty state when there are no attention findings', () => {
     renderResults([
       report('source-1', 'CBC', [
-        value('Hemoglobin', '14', 'g/dL', '12 - 16'),
+        value('Hemoglobin', '14', 'g/dL', '12 - 16', 'within_range'),
       ]),
     ])
 
@@ -91,8 +124,8 @@ describe('attention-focused results', () => {
   it('states when report values could not be evaluated', () => {
     renderResults([
       report('source-1', 'CBC', [
-        value('Hemoglobin', '14', 'g/dL', '12 - 16'),
-        value('Platelets', '150', '10^3/uL', 'Not shown'),
+        value('Hemoglobin', '14', 'g/dL', '12 - 16', 'within_range'),
+        value('Platelets', '150', '10^3/uL', 'Not shown', 'unable_to_evaluate'),
       ]),
     ])
 
@@ -111,10 +144,10 @@ describe('attention-focused results', () => {
   it('omits patient and report names across findings from multiple reports', () => {
     renderResults([
       report('source-1', 'Patient: Alex Chen — CBC', [
-        value('RBC', '4.17', 'million/cmm', '4.7 - 6.2'),
+        value('RBC', '4.17', 'million/cmm', '4.7 - 6.2', 'below_range'),
       ]),
       report('source-2', 'Patient: Sam Patel — CMP', [
-        value('Platelets', '90', '10^3/uL', '150 - 400'),
+        value('Platelets', '90', '10^3/uL', '150 - 400', 'below_range'),
       ]),
     ])
 
@@ -127,7 +160,7 @@ describe('attention-focused results', () => {
   it('keeps the general questions section without per-finding prompt buttons', () => {
     renderResults([
       report('source-1', 'CBC', [
-        value('RBC', '4.17', 'million/cmm', '4.7 - 6.2'),
+        value('RBC', '4.17', 'million/cmm', '4.7 - 6.2', 'below_range'),
       ]),
     ])
 

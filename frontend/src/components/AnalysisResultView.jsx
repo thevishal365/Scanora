@@ -16,6 +16,9 @@ function AnalysisResultView({
     )
   const { attention: attentionFindings, unable: unableFindings } =
     partitionValues(reportValues)
+  const extractionWarnings = Array.isArray(analysis?.warnings)
+    ? analysis.warnings.filter((warning) => typeof warning === 'string')
+    : []
 
   useEffect(() => {
     document.getElementById('report-findings-heading')?.focus()
@@ -36,6 +39,17 @@ function AnalysisResultView({
             Analysis Complete
           </h2>
         </div>
+
+        {extractionWarnings.length > 0 && (
+          <section role="status" aria-label="Extraction notes">
+            <h3>Extraction notes</h3>
+            <ul>
+              {extractionWarnings.map((warning, index) => (
+                <li key={`${warning}-${index}`}>{warning}</li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {attentionFindings.length > 0 ? (
           <ul

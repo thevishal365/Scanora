@@ -1,0 +1,950 @@
+{
+  "name": "scanora-synthetic-reports",
+  "version": "3.0.0",
+  "notes": "Fully synthetic, deterministic ground truth for software evaluation. Every report, patient detail, test value, and facility name is fabricated. Not medical data and not a source of clinical truth. Schema v2 provenance and Milestone 3 parser/evaluator edge cases are included.",
+  "cases": [
+    {
+      "case_id": "cbc-single-page",
+      "description": "Two-page complete blood count with low hemoglobin indices and a normal differential.",
+      "source_files": [
+        {
+          "source_id": "source-1",
+          "display_name": "synthetic_cbc.pdf",
+          "pages": [
+            {
+              "page": 1,
+              "quality": "clear",
+              "visible_lines": [
+                "SYNTHETIC COMPLETE BLOOD COUNT - NOT A REAL PATIENT REPORT",
+                "Hemoglobin 11.2 g/dL 13.0 - 17.0 L",
+                "Hematocrit 34.1 % 38.0 - 50.0 L",
+                "WBC 7.5 x10^3/uL 4.5 - 11.0",
+                "Platelets 250 x10^3/uL 150 - 450",
+                "MCV 78 fL 80 - 100 L",
+                "MCH 25.1 pg 27 - 33 L",
+                "RDW 13.2 % 11.5 - 14.5"
+              ]
+            },
+            {
+              "page": 2,
+              "quality": "clear",
+              "visible_lines": [
+                "SYNTHETIC DIFFERENTIAL - NOT A REAL PATIENT REPORT",
+                "Neutrophils 62 % 40 - 70"
+              ]
+            }
+          ]
+        }
+      ],
+      "gold_reports": [
+        {
+          "source_id": "source-1",
+          "report_name": "Complete Blood Count",
+          "values": [
+            {
+              "name": "Hemoglobin",
+              "value": "11.2",
+              "unit": "g/dL",
+              "reference_range": "13.0 - 17.0",
+              "page": 1,
+              "printed_flag": "L",
+              "expected_class": "low",
+              "expected_attention": true,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Hemoglobin 11.2 g/dL 13.0 - 17.0 L"
+            },
+            {
+              "name": "Hematocrit",
+              "value": "34.1",
+              "unit": "%",
+              "reference_range": "38.0 - 50.0",
+              "page": 1,
+              "printed_flag": "L",
+              "expected_class": "low",
+              "expected_attention": true,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Hematocrit 34.1 % 38.0 - 50.0 L"
+            },
+            {
+              "name": "WBC",
+              "value": "7.5",
+              "unit": "x10^3/uL",
+              "reference_range": "4.5 - 11.0",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "WBC 7.5 x10^3/uL 4.5 - 11.0"
+            },
+            {
+              "name": "Platelets",
+              "value": "250",
+              "unit": "x10^3/uL",
+              "reference_range": "150 - 450",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Platelets 250 x10^3/uL 150 - 450"
+            },
+            {
+              "name": "MCV",
+              "value": "78",
+              "unit": "fL",
+              "reference_range": "80 - 100",
+              "page": 1,
+              "printed_flag": "L",
+              "expected_class": "low",
+              "expected_attention": true,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "MCV 78 fL 80 - 100 L"
+            },
+            {
+              "name": "MCH",
+              "value": "25.1",
+              "unit": "pg",
+              "reference_range": "27 - 33",
+              "page": 1,
+              "printed_flag": "L",
+              "expected_class": "low",
+              "expected_attention": true,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "MCH 25.1 pg 27 - 33 L"
+            },
+            {
+              "name": "RDW",
+              "value": "13.2",
+              "unit": "%",
+              "reference_range": "11.5 - 14.5",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "RDW 13.2 % 11.5 - 14.5"
+            },
+            {
+              "name": "Neutrophils",
+              "value": "62",
+              "unit": "%",
+              "reference_range": "40 - 70",
+              "page": 2,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Neutrophils 62 % 40 - 70"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "metabolic-panel-unreadable",
+      "description": "Metabolic panel with one unreadable result value and one unreadable reference range.",
+      "source_files": [
+        {
+          "source_id": "source-1",
+          "display_name": "synthetic_cmp.pdf",
+          "pages": [
+            {
+              "page": 1,
+              "quality": "partially_unreadable",
+              "visible_lines": [
+                "SYNTHETIC COMPREHENSIVE METABOLIC PANEL - NOT A REAL PATIENT REPORT",
+                "Glucose 92 mg/dL 70 - 100",
+                "Sodium 139 mmol/L 135 - 145",
+                "Potassium 4.1 mmol/L 3.5 - 5.1",
+                "Creatinine [value smudged] mg/dL 0.6 - 1.3",
+                "Urea 28 mg/dL 15 - 45",
+                "ALT 31 U/L 7 - 56",
+                "AST 24 U/L 10 - 40",
+                "eGFR 88 mL/min/1.73m2 > 60",
+                "Total bilirubin 0.8 mg/dL [range smudged]",
+                "Direct bilirubin [result missing] mg/dL 0.0 - 0.3"
+              ]
+            }
+          ]
+        }
+      ],
+      "gold_reports": [
+        {
+          "source_id": "source-1",
+          "report_name": "Comprehensive Metabolic Panel",
+          "values": [
+            {
+              "name": "Glucose",
+              "value": "92",
+              "unit": "mg/dL",
+              "reference_range": "70 - 100",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Glucose 92 mg/dL 70 - 100"
+            },
+            {
+              "name": "Sodium",
+              "value": "139",
+              "unit": "mmol/L",
+              "reference_range": "135 - 145",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Sodium 139 mmol/L 135 - 145"
+            },
+            {
+              "name": "Potassium",
+              "value": "4.1",
+              "unit": "mmol/L",
+              "reference_range": "3.5 - 5.1",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Potassium 4.1 mmol/L 3.5 - 5.1"
+            },
+            {
+              "name": "Creatinine",
+              "value": "Unclear",
+              "unit": "mg/dL",
+              "reference_range": "0.6 - 1.3",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "unreadable",
+              "expected_attention": null,
+              "ambiguity": "value_unreadable",
+              "extraction_status": "unreadable",
+              "evidence_text": "Creatinine [value smudged] mg/dL 0.6 - 1.3"
+            },
+            {
+              "name": "Urea",
+              "value": "28",
+              "unit": "mg/dL",
+              "reference_range": "15 - 45",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Urea 28 mg/dL 15 - 45"
+            },
+            {
+              "name": "ALT",
+              "value": "31",
+              "unit": "U/L",
+              "reference_range": "7 - 56",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "ALT 31 U/L 7 - 56"
+            },
+            {
+              "name": "AST",
+              "value": "24",
+              "unit": "U/L",
+              "reference_range": "10 - 40",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "AST 24 U/L 10 - 40"
+            },
+            {
+              "name": "eGFR",
+              "value": "88",
+              "unit": "mL/min/1.73m2",
+              "reference_range": "> 60",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "eGFR 88 mL/min/1.73m2 > 60"
+            },
+            {
+              "name": "Total bilirubin",
+              "value": "0.8",
+              "unit": "mg/dL",
+              "reference_range": "Unclear",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "indeterminate",
+              "expected_attention": null,
+              "ambiguity": "range_unreadable",
+              "extraction_status": "clear",
+              "evidence_text": "Total bilirubin 0.8 mg/dL [range smudged]"
+            },
+            {
+              "name": "Direct bilirubin",
+              "value": "Not shown",
+              "unit": "mg/dL",
+              "reference_range": "0.0 - 0.3",
+              "page": 1,
+              "printed_flag": null,
+              "extraction_status": "missing",
+              "expected_class": "missing",
+              "expected_attention": null,
+              "ambiguity": "none",
+              "evidence_text": "Direct bilirubin [result missing] mg/dL 0.0 - 0.3"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "lipid-panel-flags",
+      "description": "Lipid panel with single-sided ranges and several high results.",
+      "source_files": [
+        {
+          "source_id": "source-1",
+          "display_name": "synthetic_lipid.pdf",
+          "pages": [
+            {
+              "page": 1,
+              "quality": "clear",
+              "visible_lines": [
+                "SYNTHETIC LIPID PANEL - NOT A REAL PATIENT REPORT",
+                "Total cholesterol 214 mg/dL < 200 H",
+                "LDL cholesterol 142 mg/dL < 100 H",
+                "HDL cholesterol 38 mg/dL > 40 L",
+                "Triglycerides 180 mg/dL < 150 H",
+                "Non-HDL cholesterol 176 mg/dL < 130 H"
+              ]
+            }
+          ]
+        }
+      ],
+      "gold_reports": [
+        {
+          "source_id": "source-1",
+          "report_name": "Lipid Panel",
+          "values": [
+            {
+              "name": "Total cholesterol",
+              "value": "214",
+              "unit": "mg/dL",
+              "reference_range": "< 200",
+              "page": 1,
+              "printed_flag": "H",
+              "expected_class": "high",
+              "expected_attention": true,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Total cholesterol 214 mg/dL < 200 H"
+            },
+            {
+              "name": "LDL cholesterol",
+              "value": "142",
+              "unit": "mg/dL",
+              "reference_range": "< 100",
+              "page": 1,
+              "printed_flag": "H",
+              "expected_class": "high",
+              "expected_attention": true,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "LDL cholesterol 142 mg/dL < 100 H"
+            },
+            {
+              "name": "HDL cholesterol",
+              "value": "38",
+              "unit": "mg/dL",
+              "reference_range": "> 40",
+              "page": 1,
+              "printed_flag": "L",
+              "expected_class": "low",
+              "expected_attention": true,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "HDL cholesterol 38 mg/dL > 40 L"
+            },
+            {
+              "name": "Triglycerides",
+              "value": "180",
+              "unit": "mg/dL",
+              "reference_range": "< 150",
+              "page": 1,
+              "printed_flag": "H",
+              "expected_class": "high",
+              "expected_attention": true,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Triglycerides 180 mg/dL < 150 H"
+            },
+            {
+              "name": "Non-HDL cholesterol",
+              "value": "176",
+              "unit": "mg/dL",
+              "reference_range": "< 130",
+              "page": 1,
+              "printed_flag": "H",
+              "expected_class": "high",
+              "expected_attention": true,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Non-HDL cholesterol 176 mg/dL < 130 H"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "urinalysis-qualitative",
+      "description": "Urinalysis mixing numeric results, presence grades, and negated qualitative results.",
+      "source_files": [
+        {
+          "source_id": "source-1",
+          "display_name": "synthetic_urinalysis.pdf",
+          "pages": [
+            {
+              "page": 1,
+              "quality": "clear",
+              "visible_lines": [
+                "SYNTHETIC URINALYSIS - NOT A REAL PATIENT REPORT",
+                "Color Pale yellow",
+                "Appearance Clear",
+                "pH 6.0 4.5 - 8.0",
+                "Specific gravity 1.020 1.005 - 1.030",
+                "Protein 1+",
+                "Glucose Negative",
+                "Ketones Trace",
+                "Nitrite Positive",
+                "Leukocyte esterase Negative",
+                "Blood Negative"
+              ]
+            }
+          ]
+        }
+      ],
+      "gold_reports": [
+        {
+          "source_id": "source-1",
+          "report_name": "Urinalysis",
+          "values": [
+            {
+              "name": "Color",
+              "value": "Pale yellow",
+              "unit": "Not shown",
+              "reference_range": "Not shown",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Color Pale yellow"
+            },
+            {
+              "name": "Appearance",
+              "value": "Clear",
+              "unit": "Not shown",
+              "reference_range": "Not shown",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Appearance Clear"
+            },
+            {
+              "name": "pH",
+              "value": "6.0",
+              "unit": "Not shown",
+              "reference_range": "4.5 - 8.0",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "pH 6.0 4.5 - 8.0"
+            },
+            {
+              "name": "Specific gravity",
+              "value": "1.020",
+              "unit": "Not shown",
+              "reference_range": "1.005 - 1.030",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Specific gravity 1.020 1.005 - 1.030"
+            },
+            {
+              "name": "Protein",
+              "value": "1+",
+              "unit": "Not shown",
+              "reference_range": "Not shown",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "abnormal",
+              "expected_attention": null,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Protein 1+"
+            },
+            {
+              "name": "Glucose",
+              "value": "Negative",
+              "unit": "Not shown",
+              "reference_range": "Not shown",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": null,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Glucose Negative"
+            },
+            {
+              "name": "Ketones",
+              "value": "Trace",
+              "unit": "Not shown",
+              "reference_range": "Not shown",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "abnormal",
+              "expected_attention": null,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Ketones Trace"
+            },
+            {
+              "name": "Nitrite",
+              "value": "Positive",
+              "unit": "Not shown",
+              "reference_range": "Not shown",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "abnormal",
+              "expected_attention": null,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Nitrite Positive"
+            },
+            {
+              "name": "Leukocyte esterase",
+              "value": "Negative",
+              "unit": "Not shown",
+              "reference_range": "Not shown",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": null,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Leukocyte esterase Negative"
+            },
+            {
+              "name": "Blood",
+              "value": "Negative",
+              "unit": "Not shown",
+              "reference_range": "Not shown",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": null,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Blood Negative"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "multi-file-thyroid",
+      "description": "Two uploaded documents with a duplicated test name across reports, used to check source attribution.",
+      "source_files": [
+        {
+          "source_id": "source-1",
+          "display_name": "synthetic_thyroid.pdf",
+          "pages": [
+            {
+              "page": 1,
+              "quality": "clear",
+              "visible_lines": [
+                "SYNTHETIC THYROID FUNCTION PANEL - NOT A REAL PATIENT REPORT",
+                "TSH 5.8 mIU/L 0.4 - 4.0 H",
+                "Free T4 1.1 ng/dL 0.8 - 1.8",
+                "TPO antibodies 42 IU/mL < 35 H"
+              ]
+            }
+          ]
+        },
+        {
+          "source_id": "source-2",
+          "display_name": "synthetic_followup_cbc.pdf",
+          "pages": [
+            {
+              "page": 1,
+              "quality": "clear",
+              "visible_lines": [
+                "SYNTHETIC FOLLOW-UP COMPLETE BLOOD COUNT - NOT A REAL PATIENT REPORT",
+                "Hemoglobin 13.5 g/dL 13.0 - 17.0",
+                "TSH 2.1 mIU/L 0.4 - 4.0",
+                "Ferritin 18 ng/mL 30 - 400 L",
+                "WBC 6.8 x10^3/uL 4.5 - 11.0"
+              ]
+            }
+          ]
+        }
+      ],
+      "gold_reports": [
+        {
+          "source_id": "source-1",
+          "report_name": "Thyroid Function Panel",
+          "values": [
+            {
+              "name": "TSH",
+              "value": "5.8",
+              "unit": "mIU/L",
+              "reference_range": "0.4 - 4.0",
+              "page": 1,
+              "printed_flag": "H",
+              "expected_class": "high",
+              "expected_attention": true,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "TSH 5.8 mIU/L 0.4 - 4.0 H"
+            },
+            {
+              "name": "Free T4",
+              "value": "1.1",
+              "unit": "ng/dL",
+              "reference_range": "0.8 - 1.8",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Free T4 1.1 ng/dL 0.8 - 1.8"
+            },
+            {
+              "name": "TPO antibodies",
+              "value": "42",
+              "unit": "IU/mL",
+              "reference_range": "< 35",
+              "page": 1,
+              "printed_flag": "H",
+              "expected_class": "high",
+              "expected_attention": true,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "TPO antibodies 42 IU/mL < 35 H"
+            }
+          ]
+        },
+        {
+          "source_id": "source-2",
+          "report_name": "Follow-up Complete Blood Count",
+          "values": [
+            {
+              "name": "Hemoglobin",
+              "value": "13.5",
+              "unit": "g/dL",
+              "reference_range": "13.0 - 17.0",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Hemoglobin 13.5 g/dL 13.0 - 17.0"
+            },
+            {
+              "name": "TSH",
+              "value": "2.1",
+              "unit": "mIU/L",
+              "reference_range": "0.4 - 4.0",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "TSH 2.1 mIU/L 0.4 - 4.0"
+            },
+            {
+              "name": "Ferritin",
+              "value": "18",
+              "unit": "ng/mL",
+              "reference_range": "30 - 400",
+              "page": 1,
+              "printed_flag": "L",
+              "expected_class": "low",
+              "expected_attention": true,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Ferritin 18 ng/mL 30 - 400 L"
+            },
+            {
+              "name": "WBC",
+              "value": "6.8",
+              "unit": "x10^3/uL",
+              "reference_range": "4.5 - 11.0",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "normal",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "WBC 6.8 x10^3/uL 4.5 - 11.0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "case_id": "measurement-parser-edge-cases",
+      "description": "Synthetic parser/evaluator coverage for decimal styles, censored results, unit mismatches, flags, and abstention.",
+      "source_files": [
+        {
+          "source_id": "source-1",
+          "display_name": "synthetic_measurement_edges.pdf",
+          "pages": [
+            {
+              "page": 1,
+              "quality": "mixed",
+              "visible_lines": [
+                "SYNTHETIC MEASUREMENT EDGE CASES - NOT A REAL PATIENT REPORT",
+                "Boundary value 5.0 mg/dL 5.0 - 10.0",
+                "Negative value -1.2 mmol/L -2.0 - 0.0",
+                "Censored below <5 mg/dL 5 - 10",
+                "Censored above >10 mg/dL 5 - 10",
+                "Percent value 12.5% 10 - 15 %",
+                "Unit mismatch 1.5 mg/dL 1.0 - 2.0 mmol/L",
+                "Qualitative positive Positive",
+                "Malformed range 7.0 mg/dL see note",
+                "Unreadable numeric [smudged] mg/dL 0 - 5",
+                "Explicit marker 4.1 mmol/L 3.5 - 5.0 H",
+                "No reported unit 8 5 - 10",
+                "Comma decimal 1,25 mmol/L 1,0 - 1,5",
+                "Ambiguous separator 1,234 mg/dL 1000 - 2000"
+              ]
+            }
+          ]
+        }
+      ],
+      "gold_reports": [
+        {
+          "source_id": "source-1",
+          "report_name": "Synthetic Measurement Edge Cases",
+          "values": [
+            {
+              "name": "Boundary value",
+              "value": "5.0",
+              "unit": "mg/dL",
+              "reference_range": "5.0 - 10.0",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "within_range",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Boundary value 5.0 mg/dL 5.0 - 10.0",
+              "expected_evaluation_status": "within_range"
+            },
+            {
+              "name": "Negative value",
+              "value": "-1.2",
+              "unit": "mmol/L",
+              "reference_range": "-2.0 - 0.0",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "within_range",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Negative value -1.2 mmol/L -2.0 - 0.0",
+              "expected_evaluation_status": "within_range"
+            },
+            {
+              "name": "Censored below",
+              "value": "<5",
+              "unit": "mg/dL",
+              "reference_range": "5 - 10",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "below_range",
+              "expected_attention": true,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Censored below <5 mg/dL 5 - 10",
+              "expected_evaluation_status": "below_range"
+            },
+            {
+              "name": "Censored above",
+              "value": ">10",
+              "unit": "mg/dL",
+              "reference_range": "5 - 10",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "above_range",
+              "expected_attention": true,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Censored above >10 mg/dL 5 - 10",
+              "expected_evaluation_status": "above_range"
+            },
+            {
+              "name": "Percent value",
+              "value": "12.5%",
+              "unit": "%",
+              "reference_range": "10 - 15 %",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "within_range",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Percent value 12.5% 10 - 15 %",
+              "expected_evaluation_status": "within_range"
+            },
+            {
+              "name": "Unit mismatch",
+              "value": "1.5",
+              "unit": "mg/dL",
+              "reference_range": "1.0 - 2.0 mmol/L",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "unable_to_evaluate",
+              "expected_attention": null,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Unit mismatch 1.5 mg/dL 1.0 - 2.0 mmol/L",
+              "expected_evaluation_status": "unable_to_evaluate"
+            },
+            {
+              "name": "Qualitative positive",
+              "value": "Positive",
+              "unit": "Not shown",
+              "reference_range": "Not shown",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "qualitative",
+              "expected_attention": null,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Qualitative positive Positive",
+              "expected_evaluation_status": "qualitative"
+            },
+            {
+              "name": "Malformed range",
+              "value": "7.0",
+              "unit": "mg/dL",
+              "reference_range": "see note",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "unable_to_evaluate",
+              "expected_attention": null,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Malformed range 7.0 mg/dL see note",
+              "expected_evaluation_status": "unable_to_evaluate"
+            },
+            {
+              "name": "Unreadable numeric",
+              "value": "Unclear",
+              "unit": "mg/dL",
+              "reference_range": "0 - 5",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "unable_to_evaluate",
+              "expected_attention": null,
+              "ambiguity": "value_unreadable",
+              "extraction_status": "unreadable",
+              "evidence_text": "Unreadable numeric [smudged] mg/dL 0 - 5",
+              "expected_evaluation_status": "unable_to_evaluate"
+            },
+            {
+              "name": "Explicit marker",
+              "value": "4.1",
+              "unit": "mmol/L",
+              "reference_range": "3.5 - 5.0",
+              "page": 1,
+              "printed_flag": "H",
+              "expected_class": "explicitly_flagged",
+              "expected_attention": true,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Explicit marker 4.1 mmol/L 3.5 - 5.0 H",
+              "expected_evaluation_status": "explicitly_flagged"
+            },
+            {
+              "name": "No reported unit",
+              "value": "8",
+              "unit": "Not shown",
+              "reference_range": "5 - 10",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "within_range",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "No reported unit 8 5 - 10",
+              "expected_evaluation_status": "within_range"
+            },
+            {
+              "name": "Comma decimal",
+              "value": "1,25",
+              "unit": "mmol/L",
+              "reference_range": "1,0 - 1,5",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "within_range",
+              "expected_attention": false,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Comma decimal 1,25 mmol/L 1,0 - 1,5",
+              "expected_evaluation_status": "within_range"
+            },
+            {
+              "name": "Ambiguous separator",
+              "value": "1,234",
+              "unit": "mg/dL",
+              "reference_range": "1000 - 2000",
+              "page": 1,
+              "printed_flag": null,
+              "expected_class": "unable_to_evaluate",
+              "expected_attention": null,
+              "ambiguity": "none",
+              "extraction_status": "clear",
+              "evidence_text": "Ambiguous separator 1,234 mg/dL 1000 - 2000",
+              "expected_evaluation_status": "unable_to_evaluate"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
