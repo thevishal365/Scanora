@@ -14,7 +14,7 @@ function PageFooter({ onOpenDisclaimer, showAttribution = true }) {
         <span className="scanora-footer-attribution">
           <span className="scanora-footer-separator" aria-hidden="true">·</span>
           <span className="scanora-footer-author">
-            Designed by
+            Created by{' '}
             <a
               href="https://x.com/thevishal365"
               target="_blank"
@@ -23,6 +23,7 @@ function PageFooter({ onOpenDisclaimer, showAttribution = true }) {
             >
               Vishal
             </a>
+            {' '}with LLMs
           </span>
         </span>
       )}
