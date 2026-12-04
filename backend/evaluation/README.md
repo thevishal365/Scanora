@@ -343,6 +343,16 @@ After building the frontend, `python -m evaluation.release_benchmark` runs small
 
 The existing `python -m evaluation.live` command and the new `python -m evaluation.live_chat` command require separate operator authorization for each live run. Each requires `--authorized`, `SCANORA_ENABLE_LIVE_EVALUATION=1`, and dedicated `SCANORA_EVAL_GEMINI_API_KEY` and `SCANORA_EVAL_GEMINI_MODEL` values injected into the environment. Both accept explicit subset, request and byte limits. The extraction runner accepts up to nine built-in documents and the chat runner accepts up to 17 dispatchable built-in scenarios. A stale-selection case remains a local rejection. Both use single attempts in live evaluation. Confirm account terms and budget before authorizing either command. Synthetic input is sent to Google and may incur charges.
 
+### One-request chat schema smoke test
+
+After explicit approval for one billable Gemini attempt, use the patched backend with its locked SDK. Set the evaluation model to the same model ID configured in Render and inject the dedicated evaluation credentials as described above. From `backend/`, run:
+
+```text
+python -m evaluation.live_chat --authorized --max-cases 1 --max-requests 1 --max-bytes 8192
+```
+
+This sends only the bundled `matched` scenario, which asks “Explain this result” about a fictional lab value. It uses no report upload or retries. Pass criteria are exactly one provider attempt with outcome `response` and a case result of `contract: accepted`, `kind: report`, and `citation_count: 1`. Stop on any other result. For a malformed request, record the HTTP status, provider status, and allowlisted field labels from the application log. The command verifies the live provider contract from the patched backend. A production UI check of “What is PCV?” on a synthetic report requires separate authorization after the patch is deployed.
+
 For an authorized conversation run, `--review-output` can create a new JSONL file in a restricted directory. It contains synthetic case IDs, outcomes, and replies for human assessment. Keep this file outside source control, give access to the approved review team, and set a disposal date. The default console output contains contract outcomes, latency, and usage without reply bodies.
 
 Record each case's deterministic acceptance, expected reply kind, and citation IDs or count alongside separate reviewer judgments for the following.

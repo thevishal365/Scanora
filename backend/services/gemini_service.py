@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from contextvars import ContextVar
 
 from google import genai
-from google.genai import types
+from google.genai import errors, types
 
 from config import bounded_integer
 from env_loader import load_scanora_env
@@ -40,6 +40,17 @@ report_progress = ContextVar("report_progress", default=None)
 provider_observer = ContextVar("provider_observer", default=None)
 batch_failure = ContextVar("batch_failure", default=None)
 EXTRACTION_PROMPT_VERSION = "4.0"
+_PROVIDER_FIELD_LABELS = {
+    "generationconfig.responseschema.additionalproperties": "response_schema.additional_properties",
+    "generationconfig.responseschema": "response_schema",
+    "generationconfig.responsejsonschema": "response_json_schema",
+    "generationconfig.responsemimetype": "response_mime_type",
+    "generationconfig.maxoutputtokens": "max_output_tokens",
+    "generationconfig": "generation_config",
+    "systeminstruction": "system_instruction",
+    "contents": "contents",
+    "model": "model",
+}
 
 
 def _provider_slots():
@@ -142,6 +153,28 @@ def _humanize_genai_error(error: Exception) -> GeminiServiceError:
     return GeminiServiceError("upstream")
 
 
+def _invalid_request_fields(error: Exception) -> str:
+    if not isinstance(error, errors.APIError) or not isinstance(error.details, dict):
+        return "none"
+    body = error.details.get("error", error.details)
+    details = body.get("details", []) if isinstance(body, dict) else []
+    fields = set()
+    for detail in details[:8] if isinstance(details, list) else ():
+        if not isinstance(detail, dict) or detail.get("@type") != "type.googleapis.com/google.rpc.BadRequest":
+            continue
+        violations = detail.get("fieldViolations", [])
+        for violation in violations[:16] if isinstance(violations, list) else ():
+            field = violation.get("field") if isinstance(violation, dict) else None
+            if not isinstance(field, str) or len(field) > 256:
+                continue
+            normalized = field.replace("_", "").lower()
+            for prefix, label in _PROVIDER_FIELD_LABELS.items():
+                if normalized == prefix or normalized.startswith((prefix + ".", prefix + "[")):
+                    fields.add(label)
+                    break
+    return ",".join(sorted(fields)) or "none"
+
+
 def _build_instruction(source_id: str) -> str:
     """Per-file instruction: exactly one source ID can be attached to the output."""
     return (
@@ -214,7 +247,19 @@ async def _generate(client, model, contents, instruction, schema, max_tokens, *,
                 logger.warning("Gemini retry category=transient attempt=%d delay_seconds=%.2f", attempt + 1, delay)
                 await asyncio.sleep(delay)
             else:
-                logger.error("Gemini request failed category=%s attempt=%d", mapped.code, attempt + 1)
+                if mapped.code == "malformed_request":
+                    code = getattr(error, "code", None)
+                    status = getattr(error, "status", None)
+                    logger.error(
+                        "Gemini request failed category=%s attempt=%d provider_http_status=%s "
+                        "provider_status=%s invalid_fields=%s",
+                        mapped.code, attempt + 1,
+                        code if type(code) is int and 400 <= code < 600 else "unknown",
+                        status if status in ("INVALID_ARGUMENT", "FAILED_PRECONDITION", "OUT_OF_RANGE") else "unknown",
+                        _invalid_request_fields(error),
+                    )
+                else:
+                    logger.error("Gemini request failed category=%s attempt=%d", mapped.code, attempt + 1)
                 raise mapped from None
         else:
             _record_provider(started, "response", response)
@@ -389,6 +434,10 @@ Return language en, hi or hi-Latn. Preserve medical labels through structured ci
 async def generate_grounded_reply(report_context: dict, history: list[dict], user_message: str, language=None,
                                   *, credentials=None, retries=None) -> dict:
     api_key, model = credentials if credentials is not None else _settings()
+    # Developer API responseSchema does not accept this OpenAPI field.
+    # Keep GroundedReply strict for local validation of the returned JSON.
+    schema = GroundedReply.model_json_schema()
+    schema.pop("additionalProperties", None)
     contents = [
         types.Content(
             role="user",
@@ -404,7 +453,7 @@ async def generate_grounded_reply(report_context: dict, history: list[dict], use
     async with _provider_client(api_key) as client:
         response = await _generate(client, model, contents,
                                    CHAT_SYSTEM_INSTRUCTION + "\n" + CHAT_GUIDE + CHAT_RESPONSE_POLICY,
-                                   GroundedReply, 2048, retries=retries)
+                                   schema, 2048, retries=retries)
     parsed = getattr(response, "parsed", None)
     if isinstance(parsed, GroundedReply):
         return parsed.model_dump()
