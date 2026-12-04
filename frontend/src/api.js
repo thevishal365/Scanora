@@ -5,8 +5,24 @@ export function apiUrl(path) {
   return `${base}${path}`
 }
 
-export function getAnalysisStatus(taskId, signal) {
-  return fetch(apiUrl(`/api/analyze/status/${encodeURIComponent(taskId)}`), {
+export function sessionFetch(path, token, options = {}) {
+  return fetch(apiUrl(path), {
+    ...options,
+    credentials: 'omit',
+    redirect: 'error',
+    cache: 'no-store',
+    headers: {
+      ...options.headers,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+  })
+}
+
+export function taskAction(action, taskId, token, signal) {
+  return sessionFetch(`/api/analyze/${action}`, token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ task_id: taskId }),
     signal,
   })
 }

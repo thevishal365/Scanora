@@ -1,332 +1,59 @@
 ---
-version: 1.0.0
-name: Scanora-design-system
-description: "Calm Clinical Editorial design system for Scanora. Engineered specifically for reading, interpreting, and clarifying medical report findings with dignity, restraint, and absolute clarity. The system pairs a warm, anti-glare sage-neutral canvas (#F5F8F7) with deep slate ink (#17324D), restorative clinical teal actions (#087F8C), hairline borders (#D6E3E0), and gentle, non-alarmist amber attention states (#A96324). Designed for high scannability, accessibility (WCAG AA), zero medical sensationalism, and seamless single-session privacy."
-
-tokens:
-  colors:
-    canvas: "#F5F8F7"
-    surface: "#FFFFFF"
-    surface-muted: "#EAF2EF"
-    surface-subtle: "#F9FBFA"
-    ink: "#17324D"
-    ink-muted: "#557080"
-    ink-faint: "#7E96A6"
-    border: "#D6E3E0"
-    border-subtle: "#E4EDE9"
-    border-strong: "#B8CBC6"
-    brand: "#087F8C"
-    brand-hover: "#06636E"
-    brand-soft: "#E6F3F5"
-    attention: "#A96324"
-    attention-soft: "#FFF4E7"
-    attention-border: "#F3D5B5"
-    success: "#2F725B"
-    success-soft: "#ECF7F1"
-    success-border: "#C4E6D6"
-    error: "#A63D3D"
-    error-soft: "#FFF0EF"
-    error-border: "#FAD1CE"
-    focus-ring: "#087F8C"
-
-  typography:
-    heading-font: "'Source Serif 4', Georgia, 'Times New Roman', serif"
-    body-font: "'Noto Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif"
-    mono-font: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace"
-
-  spacing:
-    1: "4px"
-    2: "8px"
-    3: "12px"
-    4: "16px"
-    5: "20px"
-    6: "24px"
-    8: "32px"
-    10: "40px"
-    12: "48px"
-    16: "64px"
-
-  radii:
-    sm: "6px"
-    md: "8px"
-    lg: "12px"
-    full: "9999px"
-
-  shadows:
-    none: "none"
-    card: "0 1px 2px rgba(23, 50, 77, 0.04)"
-    elevated: "0 4px 16px rgba(23, 50, 77, 0.06)"
+version: 2.0.0
+name: Scanora Design System
+direction: Calm Clinical Editorial
 ---
 
-# Scanora Design System (Calm Clinical Editorial)
+# Scanora Design System
 
-## 1. Purpose & Core Philosophy
+Scanora helps people read and ask questions about their medical reports. The interface combines serif headings, a sage canvas, slate text and restrained teal controls. Use spacing, type and dividers to clarify the next action. Keep supporting information close to the operation it explains.
 
-Scanora is a private, session-only assistant that helps people understand information visible on medical report images. Reviewing diagnostic laboratory results or health records is often accompanied by apprehension and cognitive stress. 
+## Color
 
-The **Calm Clinical Editorial** system is built to:
-* **De-escalate tension**: Offer a soothing, paper-quiet surface that rejects clinical sterility without turning into an informal consumer toy.
-* **Elevate evidence over speculation**: Maintain clear visual boundaries between what is printed on the physical report and what the AI assistant is clarifying.
-* **Provide immediate scannability**: Structure complex medical metrics into logical, legible micro-surfaces with razor-sharp hairline precision.
-* **Ensure uncompromised safety**: Never communicate critical conditions with color alone, never use alarmist emergency red for standard out-of-range lab markers, and keep non-diagnostic positioning transparent across every viewport.
+`frontend/src/index.css` owns the tokens. Tailwind aliases such as `text-scanora-text` and `text-scanora-primary` resolve to the shared ink and brand colors.
 
----
+| Role | Token suffix | Value |
+| --- | --- | --- |
+| Canvas | `canvas` | `#f5f8f7` |
+| Panel / quiet surface / recessed surface | `surface` / `surface-subtle` / `surface-muted` | `#ffffff` / `#f9fbfa` / `#eaf2ef` |
+| Text / supporting text / captions | `ink` / `muted` / `faint` | `#17324d` / `#4c6674` / `#586f7d` |
+| Hairline / inner divider / control boundary | `border` / `border-subtle` / `control-border` | `#d6e3e0` / `#e4ede9` / `#718782` |
+| Primary action / hover / tint | `brand` / `brand-hover` / `brand-soft` | `#086d78` / `#075763` / `#e6f3f5` |
+| Application success | `success` / `success-soft` / `success-border` | `#2f725b` / `#ecf7f1` / `#c4e6d6` |
+| Application error | `error` / `error-soft` / `error-border` | `#a63d3d` / `#fff0ef` / `#fad1ce` |
+| Medical attention | `attention` / `attention-soft` / `attention-border` | `#a96324` / `#fff4e7` / `#f3d5b5` |
 
-## 2. Design Influences (Adapted Principles)
+Pending and informational notices use slate on recessed sage. Disabled actions use muted text and a light border or a dimmed inactive state. Use status language as well as color. Application errors use muted red. Medical findings use explicit language such as “Above the provided reference range” or “Flagged in the report.” A value outside its printed range alone does not establish a diagnosis.
 
-Scanora synthesizes specific foundational principles from premier developer and editorial design systems while preserving its own unique clinical identity:
+## Type, spacing and layout
 
-* **From Claude (Warmth & Editorial Pacing)**:
-  * Soft, non-pure-white canvas (`#F5F8F7`) that reduces eye strain and provides an editorial reading tone.
-  * Humanist typography with generous body line-height (`1.55`–`1.6`) and constrained line length (55–70 characters) to optimize comprehension of dense medical text.
-  * Measured, scarce application of high-voltage accent colors; color acts as punctuation, not decoration.
-* **From Linear (Hairline Precision & Data Hierarchy)**:
-  * 1px hairline borders (`#D6E3E0`) and surface-tone depth over heavy drop shadows.
-  * Crisp, tabular alignment of laboratory metrics (Test Name, Observed Value, Reference Range, Clinical Context).
-  * Prominent, high-visibility keyboard focus rings (`3px` solid with `2px` offset).
-  * Consistent, restrained corner radius (`8px` container standard, `6px` for inline tags).
-* **From Replicate (Input/Output Separation & Structured States)**:
-  * Distinct task surfaces ("wells") separating the active workspace (drag-and-drop dropzone) from results and supporting context.
-  * Transparent surfacing of model limits, unreadable document sections, and ambiguity as structured callout cards rather than suppressed errors.
+Georgia with a local serif fallback carries display, workspace and results headings. The system sans stack handles body text, forms and controls. Both resolve locally and work without a remote font request. In standard 16 px environments, the display is 32–48 px in the single-column layout and 48–58 px in the desktop layout. Workspace/dialog headings are 22–30 px. Body text is 16 px, labels are 14 px and captions are 13 px. File sizes and counts have tabular numerals. Use balanced headings and natural wrapping for filenames and medical terms.
 
----
+The spacing scale is 4, 8, 12, 16, 24 and 32 px. Panels use a 12 px radius, controls use 8 px and small file markers use 4 px. Hairlines define groups. A shallow shadow is reserved for the floating chat composer. Use a minimum 44 px target for buttons and icon actions, with 48 px for primary upload actions. Keyboard focus uses a solid teal 3 px outline with a 2 px offset. A focused chat textarea draws the same focus ring around its composer.
 
-## 3. Typography System
+| Width | Layout |
+| --- | --- |
+| 320–767 CSS px | Single column with 16 px page gutters and natural document scrolling. |
+| 768–1023 CSS px | Single column with 24 px gutters and a workspace capped at 39 rem. |
+| 1024 CSS px and wider | 32 px gutters. The editorial introduction and upload workspace align within the 70 rem frame. Adding rows extends the workspace downward. |
+| Results and chat | Results workspace up to 65 rem with a single reading column for measurements and sources. The composer is sticky within the chat and accounts for safe-area insets. |
 
-The typographic voice pairs **Source Serif 4** for editorial report headings with **Noto Sans** for clear, familiar interface and body text.
+## Scoped patterns
 
-### Type Hierarchy Specification
+- **Application shell.** Keep the Scanora lens and wordmark, a keyboard skip link, a real header landmark and one main landmark. Show Privacy & safety before a session starts. Show Clear Session when an analysis or session is active.
+- **Upload workspace.** The empty state offers one Choose files button and a drag-and-drop area. Show supported formats and file limits beside the chooser. After files are selected, Add reports and Clear files are secondary controls. The primary action names the selected report count. Keep the processing disclosure visible before analysis starts.
+- **File rows.** Show an undistorted, lazy-loaded image thumbnail or a PDF marker, full wrapping filename, format, size and a named Remove action. Fall back to a file marker when the image fails. Create image object URLs for the selected rows and revoke them on removal, preview failure, or unmount.
+- **Progress and recovery.** Use the same workspace for starting, uploading, queued and processing states. Change the status when the actual task phase changes, show the number of selected reports and offer a labeled Stop analysis action. Show the pending cancellation message before the server replies. Keep selected files available after cancellation, recoverable errors or expiry. Place file and analysis errors beside the relevant controls.
+- **Dialogs.** Use native modal dialogs with a plain title, explanation and action row. Focus Cancel first in replacement and deletion dialogs. Escape dismisses idle dialogs, and focus returns to the opener if it is still mounted. The replacement and Clear Session actions retain the Phase 1 deletion and cancellation guarantees.
+- **Results and chat.** Put the overview before Findings, All results and Source documents. Group rows by the validated source report and label repeated measurements by their group. Count each measurement once in the overview, with separate totals for original flags and disagreements. Show the original value, unit and reference text alongside the deterministic status. Show text for every comparison and use the range graphic only for eligible exact values and intervals. All results retains all rows through search, filters and pagination. Staged attachments precede chat. Explain this finding prepares a draft in the existing chat composer and lets the user review it before sending.
+- **Sources.** Attribute page numbers and evidence text to extraction. Use a focus-managed dialog for originals, keep filenames wrapping, and provide a local file download when available. Original files live in the current browser result and are released when it is cleared, replaced or expires.
+- **Independent evidence.** Keep the native PDF excerpt and field checks beside the model-extracted excerpt in the source dialog. Present full and partial matches, unavailable checks and disagreements in text. A disagreement in a field needed for comparison replaces the range graphic with an explanation.
+- **Partial results.** Put the incomplete-analysis notice above the overview and count successful reports in the overview. Show the failed filename, the sanitized reason and the retry action. Show backend-confirmed counts in the progress panel and explain that a successful retry opens a fresh chat context.
+- **Ask Scanora.** Keep the analyzed-report count and reply language next to the chat title. Show a finding selection beside the composer and require an explicit send. Separate user questions, answer text, report citations and generation feedback. Keep report values in compact semantic source cards. Use the existing original-document dialog and return focus to the citation. Expose preparation, stop and failed states through a short status announcement so assistive technology does not reread the full conversation.
+- **Privacy.** State before upload that reports go to Scanora and Google Gemini and that Scanora keeps results temporarily. The disclosure dialog explains configured retention, follow-up processing, deletion, applicable Google terms and medical limitations.
 
-| Level | Font Family | Size | Weight | Line Height | Tracking | Purpose & Usage |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Hero Title** | Source Serif 4 | 40px (Mobile)<br>64px (Desktop) | 600 (SemiBold) | 1.04 | -0.035em | Main page headline on upload |
-| **Results Title** | Source Serif 4 | 32px (Mobile)<br>48px (Desktop) | 600 (SemiBold) | 1.08 | -0.025em | Results phase headline |
-| **Section Heading** | Source Serif 4 | 20px | 600 (SemiBold) | 1.30 | 0 | Major section headers ("Findings", "Report Chat") |
-| **Card / Item Title** | Source Serif 4 | 20px | 600 (SemiBold) | 1.30 | 0 | Report and summary subheadings |
-| **Body (Default)** | Noto Sans | 16px | 400 (Regular) | 1.60 | 0 | Plain-language explanations, assistant messages |
-| **Body Emphasized** | Noto Sans | 16px | 600 (SemiBold) | 1.60 | 0 | Highlighted phrases, user chat bubbles |
-| **Supporting / UI** | Noto Sans | 14px | 400 (Regular) | 1.50 | 0 | Guidance text, dropzone notes, disclaimers |
-| **Metadata / Badges** | Noto Sans | 13px | 500 (Medium) | 1.40 | 0.01em | Reference ranges, timestamps, file sizes |
-| **Context Label** | Noto Sans | 14px | 600 (SemiBold) | 1.50 | 0 | Sentence-case status and section context |
-| **Metric Numerals** | Noto Sans | 15px | 600 (SemiBold) | 1.20 | 0 | Lab result values (tabular figures enabled) |
+## Interaction and accessibility checks
 
-### Typographic Rules
-* Always keep paragraph measure between **45 and 72 characters**.
-* Heading weights are capped at **600 (SemiBold)** to prevent an overbearing or authoritarian posture.
-* Use sentence case for section labels and medical findings; reserve uppercase for the wordmark only.
+Use visible labels, semantic controls, polite file and task announcements, and programmatic focus after major transitions. Avoid relying on hover to expose filenames or actions. Animated feedback is limited to a short control press transform and a four-cycle indeterminate activity indicator. Under `prefers-reduced-motion`, the progress marker stays static and status text remains available. Drag feedback changes border and background without changing geometry.
 
----
-
-## 4. Color System & Semantic Roles
-
-Colors are layered systematically to direct focus, establish certainty boundaries, and signify status without anxiety.
-
-### Token Specification
-
-```css
-/* Core Canvas & Surfaces */
---color-scanora-canvas:          #F5F8F7; /* Soft sage-tinted floor */
---color-scanora-surface:         #FFFFFF; /* Pure white content panels */
---color-scanora-surface-muted:   #EAF2EF; /* Recessed wells, assistant messages */
---color-scanora-surface-subtle:  #F9FBFA; /* Alternate table rows / quiet borders */
-
-/* Typography & Ink */
---color-scanora-ink:             #17324D; /* Deep oceanic slate (Primary text) */
---color-scanora-ink-muted:       #557080; /* Neutral supporting text */
---color-scanora-ink-faint:       #7E96A6; /* Placeholders, disabled icons */
-
-/* Boundaries & Hairlines */
---color-scanora-border:          #D6E3E0; /* 1px hairline standard */
---color-scanora-border-subtle:   #E4EDE9; /* Inner dividers */
---color-scanora-border-strong:   #B8CBC6; /* Hover / active boundaries */
-
-/* Primary Action / Brand Voltage */
---color-scanora-brand:           #087F8C; /* Restrained teal */
---color-scanora-brand-hover:     #06636E; /* Darkened action hover/press */
---color-scanora-brand-soft:      #E6F3F5; /* Light teal tint for user chat bubble */
-
-/* Status & Clinical Semantics */
---color-scanora-attention:       #A96324; /* Non-alarmist amber for out-of-range markers */
---color-scanora-attention-soft:  #FFF4E7; /* Amber background fill */
---color-scanora-attention-border:#F3D5B5; /* Amber hairline */
-
---color-scanora-success:         #2F725B; /* Reserved for positive interface status, never a medical conclusion */
---color-scanora-success-soft:    #ECF7F1; /* Success background fill */
---color-scanora-success-border:  #C4E6D6; /* Success hairline */
-
---color-scanora-error:           #A63D3D; /* Muted crimson for client/server errors */
---color-scanora-error-soft:      #FFF0EF; /* Error background fill */
---color-scanora-error-border:    #FAD1CE; /* Error hairline */
-```
-
-### Contrast & Accessibility Requirements
-* All body and heading text against their respective background surfaces **exceed 5:1 contrast** (WCAG AAA for headings, AA for body).
-* `--color-scanora-ink-muted` against `--color-scanora-canvas` and `--color-scanora-surface` maintains **at least 4.6:1 contrast**.
-* Focus rings use solid `--color-scanora-brand` at `3px` width with `2px` white offset, ensuring minimum **3:1 graphical contrast** against any adjacent element.
-
----
-
-## 5. Spacing, Elevation & Geometry
-
-### Spacing Scale (8px Rhythm)
-* `8px`: Related labels, icon-to-text alignment, and compact stack gaps.
-* `16px`: Standard component gap, button padding, and supporting text groups.
-* `24px`: Panel padding and separation between related report sections.
-* `32px`: Major page section separation and content-frame padding.
-* `48px`: Desktop column gap and broad layout separation.
-* `64px`: Reserved for exceptional page-level breathing room.
-* Keep vertical gaps and padding on this scale; use horizontal inset values only where controls require them.
-
-### Geometry & Radii
-* **Panels, Cards, Inputs, Primary Buttons**: `8px` (`rounded-md`). Provides clean structural framing without feeling boxy or aggressive.
-* **Tags, Badges, Micro-buttons**: `6px` (`rounded-sm`). Preserves internal visual density.
-* **Pill Badges**: `9999px` (`rounded-full`). Used exclusively for compact status tags (e.g., "Needs Attention", "Step 1 of 1"). Never use pill shapes for standard text inputs or wide buttons.
-
-### Elevation
-* **Flat Surfaces + Hairlines**: The default elevation model. Panels sit flat on the `#F5F8F7` canvas with a `1px solid #D6E3E0` border.
-* **Depth via Color-Step**: Distinct hierarchy is created by placing `#FFFFFF` cards or `#EAF2EF` wells on the `#F5F8F7` canvas.
-* **Shadows**: Reserved exclusively for floating elements (e.g., active dropdowns or sticky status indicators) using `0 4px 16px rgba(23, 50, 77, 0.06)`. Never use heavy, blurry, dark drop shadows.
-
----
-
-## 6. Layout Principles
-
-### Shared Reading Frame
-* **Container Max-Width**: `1152px` (`72rem`) across the header, upload/results content, and footer.
-* **Upload Layout**: One column on mobile; a balanced editorial introduction and document workspace on wide screens.
-* **Results Layout**: A single left-aligned reading column capped at `1024px`; concise attention findings use a text list rather than a report table.
-* **Rhythm**:
-  1. **Brand Bar**: Minimalist logo lockup + session privacy pill.
-  2. **Editorial Introduction**: Page title and context lead paragraph.
-  3. **Primary Workspace**:
-     - *Phase 1 (Upload)*: Dropzone + Preview List + Action Button + Privacy Note.
-     - *Phase 2 (Results)*: "Analysis Complete" + attention findings or a neutral no-findings message + an uncertainty note when values could not be evaluated + Interactive Chat.
-  4. **Trust Anchors**: Landing-only session and attribution details, plus an available Medical Disclaimer control on the upload and completed-results views.
-
----
-
-## 7. Component Patterns & Specifications
-
-### 7.1. Brand Wordmark & Header
-* Minimalist wordmark: Scanora name in Noto Sans SemiBold with an integrated teal optical lens icon.
-* Right-aligned subtle session indicator: *"Private, session-only analysis"*.
-* Never show corporate banners, multi-tab navigation, or user login avatars.
-
-### 7.2. Buttons
-* **Primary Button ("Analyze Reports", "Send")**:
-  * Height: `48px` minimum (touch target compliant).
-  * Background: `--color-scanora-brand` (`#087F8C`), hover: `--color-scanora-brand-hover` (`#06636E`).
-  * Text: White, Noto Sans 16px, weight 600.
-  * Transition: `180ms ease` for background and opacity.
-  * Loading state: Retains 48px height, label changes to *"Analyzing your reports..."* with non-jumping CSS dot indicator, button is disabled with `aria-busy="true"`.
-* **Secondary Button ("Analyze more reports", "Browse files")**:
-  * Height: `48px`.
-  * Background: `--color-scanora-surface`, border: `1px solid --color-scanora-border`.
-  * Text: `--color-scanora-ink`, Noto Sans 16px, weight 600.
-  * Hover: `--color-scanora-surface-muted`, border: `--color-scanora-brand`.
-* **Icon Controls (File remove, close)**:
-  * Minimum touch target: `44px × 44px`.
-  * Always provide explicit descriptive `aria-label` (e.g., `aria-label="Remove CBC_Report_Page1.png"`).
-
-### 7.3. Upload Area & Dropzone
-* **Resting State**:
-  * Border: `1px dashed --color-scanora-border-strong`.
-  * Background: `--color-scanora-surface-subtle`.
-  * Icon: Gentle document upload icon on a soft teal disc.
-  * Clear instructions: "Drag & drop report images here, or browse files".
-  * Format & size support clearly articulated: "JPG, JPEG, PNG, or PDF up to 10 MB each. Multiple files supported."
-* **Active Drag-Over State**:
-  * Border: `1px solid --color-scanora-brand`.
-  * Background: `--color-scanora-brand-soft`.
-* **Selected File Previews**:
-  * Surface card for each selected file displaying thumbnail, truncated filename, formatted size (`1.4 MB`), and an accessible 44px remove button.
-
-### 7.4. Attention Findings
-* Results render concise text bullets for values classified as needing attention from visible reference ranges or explicit report flags.
-* Each bullet includes the test name, reported value and unit when available, and a short reason. The main results view does not show patient metadata, report summaries, or reference-range tables.
-* Use explicit text rather than color alone to communicate why a value is included.
-
-### 7.5. No-Findings and Uncertainty States
-* When no values need attention, use neutral copy scoped to the visible information; do not imply that all results are normal or that the user is medically clear.
-* When some values cannot be evaluated from the visible result and reference-range information, disclose that limitation and state that those values are not treated as normal.
-
-### 7.6. Interactive Report Chat
-* Framed container at the bottom of results phase.
-* **Message Bubbles**:
-  * *User message*: Right-aligned or distinct fill using `--color-scanora-brand-soft` with deep slate text.
-  * *Assistant message*: Left-aligned on `--color-scanora-surface-muted` with `1px solid --color-scanora-border`.
-* **Composer**:
-  * Textarea with comfortable vertical padding and the placeholder "Ask a follow-up question about your report...".
-  * Focus: `3px solid --color-scanora-brand` ring.
-  * Key actions: `Enter` sends (when non-empty), `Shift+Enter` inserts newline.
-  * Send button: Teal icon/button disabled when input is empty or request is pending.
-* **Polite Accessibility**: Uses `aria-live="polite"` for new assistant responses.
-
----
-
-## 8. Medical-Safety Visual Guidelines
-
-Scanora is an informational aid, not a diagnostic medical device or clinical authority. Visual styling must enforce this distinction:
-
-1. **No Emergency Sensationalism**:
-   * Out-of-range lab values are styled in calm amber (`#A96324`), **never in flashing or alarming red**. Red is strictly restricted to system-level errors (e.g., failed network uploads or oversized files).
-2. **Textual Pairing (No Color-Only Signaling)**:
-   * Every color-coded finding must be accompanied by explicit text (e.g., *"Above reference range"* or *"Flagged in report"*). Never communicate medical status through an amber dot or colored pill alone.
-3. **Attribute Evidence Directly to the Document**:
-   * Copy must frame facts around the visible artifact: *"The report indicates..."*, *"Visible reference range is..."*, *"The printed text notes..."*.
-4. **Display Limitations & Uncertainty**:
-   * When the reported value or reference-range information is unavailable or unusable, results disclose that the value could not be evaluated and do not treat it as normal.
-5. **Medical Disclaimer**:
-   * Provide a Medical Disclaimer control on the upload and completed-results screens; opening it explains the educational scope and the need to consult a qualified professional.
-
----
-
-## 9. Accessibility & Motion Standards
-
-* **Keyboard Navigation**:
-  * Full tab stop cycle across dropzone file trigger, remove buttons, analyze actions, chat input, send button, and reset action.
-  * All interactive controls feature an unmissable focus ring: `outline: 3px solid var(--color-scanora-primary); outline-offset: 2px;`.
-* **Screen Readers**:
-  * Semantic heading tree (`h1` for the landing title, `h2` for completed analysis, `h3` for the report-chat section); attention findings are list items.
-  * Error banners utilize `role="alert"`.
-  * Loading and chat responses utilize `role="status"` and `aria-live="polite"`.
-* **Touch Targets**:
-  * Minimum `44px × 44px` on all mobile clickable areas; `48px` preferred for primary controls.
-* **Reduced Motion Compliance**:
-  * Strictly honors `@media (prefers-reduced-motion: reduce)`.
-  * All transitions and keyframe animations (such as the loading dots) drop to `0.01ms` or are replaced with static text indicators.
-
----
-
-## 10. Responsive Behavior & Breakpoints
-
-* **Mobile (< 640px)**:
-  * Page padding: `16px` horizontally with `16px` top spacing.
-  * Single-column full-width layouts (`width: 100%`).
-  * Primary and secondary buttons expand to `w-full` for easy thumb access.
-  * The upload workspace and its introduction stack in reading order.
-* **Tablet / Desktop (≥ 640px)**:
-  * Page padding grows to `24px` horizontally, then `32px` on wide screens.
-  * Header, workspace, results, and footer share a `1152px` max-width frame.
-  * Upload changes to a two-column introduction/workspace grid at `1024px`.
-  * Major sections use 32px/48px separation on the 8px spacing rhythm.
-  * Results remain a single-column reading view with concise attention-finding bullets.
-
----
-
-## 11. Do's and Don'ts
-
-### Do
-* Keep the background warm and neutral (`#F5F8F7`) to maintain an anti-glare reading environment.
-* Pair every out-of-range finding with its source reference interval printed on the report.
-* Use `8px` corner radius consistently across cards, panels, and buttons.
-* Keep all page sections aligned to the shared `1152px` frame; bound long report text to a readable measure.
-* Use hairline borders (`1px solid #D6E3E0`) for crisp visual grouping.
-
-### Don't
-* Do not use alarmist emergency-red badges for standard abnormal lab values.
-* Do not use pure white (`#FFFFFF`) as the full-screen canvas background.
-* Do not create multi-column dashboards or sidebars.
-* Do not add heavy drop shadows, neon glow rings, or gradient backgrounds.
-* Do not invent health scores, wellness meters, or diagnostic likelihood percentages.
-* Do not add celebratory confetti or cheerful animations when a report has "no issues identified".
+Use [WCAG 2.2](https://www.w3.org/TR/WCAG22/) as the reference for scoped contrast, target size, keyboard and reflow checks. Verification limits and browser evidence are recorded in the [Phase 2 report](docs/phase-2-report.md) and [Phase 3 report](docs/phase-3-report.md).

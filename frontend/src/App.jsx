@@ -1,579 +1,691 @@
-import { useEffect, useReducer, useRef, useState } from 'react'
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import AnalysisResultView from './components/AnalysisResultView'
 import AnalysisProgress from './components/AnalysisProgress'
 import ImagePreviewList from './components/ImagePreviewList'
-import PageFooter from './components/PageFooter'
-import ReportChat from './components/ReportChat'
-import { CHAT_STORAGE_KEY, clearStoredChat } from './chatStorage'
+import ScanoraDialog from './components/ScanoraDialog'
+import { clearLegacyScanoraStorage } from './chatStorage'
 import ScanoraBrand from './components/ScanoraBrand'
 import UploadArea from './components/UploadArea'
 import { messageFromResponse } from './errors'
-import { apiUrl, getAnalysisStatus } from './api'
+import { sessionFetch, taskAction } from './api'
 import { formatFileSize, splitReportFiles } from './reportFiles'
 import { canMutateFiles, createRunScope } from './runScope'
 import { APP_ACTIONS, APP_STATES, appStateReducer } from './appState'
 
 const FILE_INPUT_ID = 'report-images'
 const FILE_ERROR_ID = 'report-images-error'
-const SESSION_KEY = 'scanora:session'
-const ANALYSIS_POLL_INTERVAL_MS = 1000
+const SESSION_EXPIRED = 'Your Scanora session has expired. Start a new analysis to continue.'
+const ANALYSIS_ERROR = 'Your reports could not be analyzed. Please try again.'
 
-function waitForNextPoll() {
-  return new Promise((resolve) => setTimeout(resolve, ANALYSIS_POLL_INTERVAL_MS))
+class AnalysisIssue extends Error {
+  constructor(message, status) {
+    super(message)
+    this.status = status
+  }
 }
 
-function readSession() {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null')
-    return saved && typeof saved === 'object' ? saved : null
-  } catch {
-    return null
+function waitForNextPoll(signal) {
+  return new Promise((resolve) => {
+    if (signal.aborted) {
+      resolve()
+      return
+    }
+    const finish = () => {
+      clearTimeout(timer)
+      signal.removeEventListener('abort', finish)
+      resolve()
+    }
+    const timer = setTimeout(finish, 1000)
+    signal.addEventListener('abort', finish, { once: true })
+  })
+}
+
+function retentionLabel(seconds) {
+  if (seconds === 3600) return '1 hour'
+  if (seconds === 60) return '1 minute'
+  if (seconds === 1) return '1 second'
+  if (seconds % 3600 === 0) return `${seconds / 3600} hours`
+  if (seconds % 60 === 0) return `${seconds / 60} minutes`
+  return `${seconds} seconds`
+}
+
+async function readResponse(response, fallback) {
+  const data = await response.json().catch(() => null)
+  if (!response.ok) {
+    throw new AnalysisIssue(messageFromResponse(response, data, fallback), response.status)
   }
+  return data
 }
 
 function App() {
   const [selectedItems, setSelectedItems] = useState([])
-  const [isDragging, setIsDragging] = useState(false)
+  const [submittedFiles, setSubmittedFiles] = useState([])
+  const [phase, setPhase] = useState('starting')
+  const [progress, setProgress] = useState(null)
+  const [retrySource, setRetrySource] = useState(null)
+  const [fileAnnouncement, setFileAnnouncement] = useState('')
+  const [isCheckingFiles, setIsCheckingFiles] = useState(false)
   const [showDisclaimerModal, setShowDisclaimerModal] = useState(false)
+  const [privacy, setPrivacy] = useState(null)
+  const [confirmation, setConfirmation] = useState(null)
+  const [isResetting, setIsResetting] = useState(false)
   const [fileErrors, setFileErrors] = useState([])
   const [errorMessage, setErrorMessage] = useState('')
-  const [appState, dispatch] = useReducer(
-    appStateReducer,
-    null,
-    () => {
-      const saved = readSession()
-      return saved && saved.status === APP_STATES.SUCCESS
-        ? APP_STATES.SUCCESS
-        : APP_STATES.IDLE
-    },
-  )
-  const [analysis, setAnalysis] = useState(() => {
-    const saved = readSession()
-    return saved && saved.analysis ? saved.analysis : null
-  })
-  const [analysisId, setAnalysisId] = useState(() => {
-    const saved = readSession()
-    return saved && typeof saved.analysis_id === 'string'
-      ? saved.analysis_id
-      : null
-  })
-  const analysisScopeRef = useRef(null)
-  const disclaimerDialogRef = useRef(null)
+  const [notice, setNotice] = useState(null)
+  const [appState, dispatch] = useReducer(appStateReducer, APP_STATES.IDLE)
+  const [result, setResult] = useState(null)
+  const [session, setSession] = useState(null)
+  const sessionRef = useRef(null)
+  const runScope = useRef(null)
+  const activeRun = useRef(null)
+  const cancellation = useRef(null)
+  const fileItems = useRef([])
+  const fileGeneration = useRef(0)
+  const fileQueue = useRef(Promise.resolve())
+  const remainingFileChecks = useRef(0)
+  const resetPending = useRef(false)
+  const analysisErrorRef = useRef(null)
+  const confirmationOpener = useRef(null)
+  const disclaimerOpener = useRef(null)
   const shouldFocusUploadRef = useRef(false)
-  if (analysisScopeRef.current === null) {
-    analysisScopeRef.current = createRunScope()
+  if (runScope.current === null) {
+    runScope.current = createRunScope()
   }
   const isAnalyzing = appState === APP_STATES.ANALYZING
 
-  useEffect(() => {
-    if (shouldFocusUploadRef.current && appState === APP_STATES.IDLE) {
-      document.getElementById('upload-heading')?.focus()
-      shouldFocusUploadRef.current = false
+  const resetLocal = useCallback((keepFiles = false) => {
+    runScope.current.cancel()
+    clearLegacyScanoraStorage()
+    activeRun.current = null
+    cancellation.current = null
+    fileGeneration.current += 1
+    sessionRef.current = null
+    setSession(null)
+    setResult(null)
+    setRetrySource(null)
+    setProgress(null)
+    setSubmittedFiles([])
+    setFileAnnouncement('')
+    if (!keepFiles) {
+      fileItems.current = []
+      setSelectedItems([])
     }
-  }, [appState])
+    setFileErrors([])
+    setErrorMessage('')
+    setNotice(null)
+    shouldFocusUploadRef.current = true
+    dispatch({ type: APP_ACTIONS.RESET_SCAN })
+  }, [])
+
+  const expireSession = useCallback(() => {
+    resetLocal(true)
+    setNotice({ kind: 'info', text: SESSION_EXPIRED })
+  }, [resetLocal])
+
+  const expireResult = useCallback(() => {
+    if (activeRun.current?.retry) {
+      runScope.current.cancel()
+      activeRun.current = null
+    }
+    setResult(null)
+    setRetrySource(null)
+    setProgress(null)
+    setSubmittedFiles([])
+    setNotice({ kind: 'info', text: 'Your previous analysis has expired. Please analyze your reports again.' })
+    shouldFocusUploadRef.current = true
+    dispatch({ type: APP_ACTIONS.RESET_SCAN })
+  }, [])
 
   useEffect(() => {
-    const dialog = disclaimerDialogRef.current
-    if (!dialog) {
-      return
-    }
-
-    if (showDisclaimerModal && !dialog.open) {
-      if (typeof dialog.showModal === 'function') {
-        dialog.showModal()
-      } else {
-        dialog.setAttribute('open', '')
-      }
-      dialog.querySelector('.scanora-disclaimer-close')?.focus()
-    } else if (!showDisclaimerModal && dialog.open) {
-      if (typeof dialog.close === 'function') {
-        dialog.close()
-      } else {
-        dialog.removeAttribute('open')
-      }
-    }
-  }, [showDisclaimerModal])
-
-  useEffect(() => {
+    clearLegacyScanoraStorage()
     return () => {
-      analysisScopeRef.current.cancel()
+      runScope.current.cancel()
+      activeRun.current = null
+      fileGeneration.current += 1
     }
   }, [])
 
   useEffect(() => {
-    try {
-      if (appState === APP_STATES.SUCCESS && analysis) {
-        sessionStorage.setItem(
-          SESSION_KEY,
-          JSON.stringify({ analysis, analysis_id: analysisId, status: appState }),
-        )
-      } else if (appState === APP_STATES.IDLE) {
-        sessionStorage.removeItem(SESSION_KEY)
+    const expiresAt = Math.min(session?.expiresAt ?? Infinity, result?.expiresAt ?? Infinity)
+    if (!Number.isFinite(expiresAt)) return
+    const timer = setTimeout(() => {
+      if (session.expiresAt <= Date.now()) {
+        expireSession()
+      } else {
+        // A completed result can expire before its still-valid session.
+        expireResult()
       }
-    } catch {
-      // Storage may be unavailable; persistence is best-effort.
-    }
-  }, [analysis, analysisId, appState])
+    }, Math.max(0, expiresAt - Date.now()))
+    return () => clearTimeout(timer)
+  }, [session, result, expireSession, expireResult])
 
-  function clearSelectedFiles(options) {
-    // startOver() forces through; every UI affordance is blocked mid-flight.
-    if (!options?.force && !canMutateFiles(appState)) {
-      return
+  useEffect(() => {
+    if (shouldFocusUploadRef.current && appState === APP_STATES.IDLE && !confirmation) {
+      document.getElementById('upload-heading')?.focus()
+      shouldFocusUploadRef.current = false
     }
-    setSelectedItems([])
+  }, [appState, confirmation])
+
+  useEffect(() => {
+    if (appState === APP_STATES.ERROR && errorMessage) {
+      analysisErrorRef.current?.focus()
+    }
+  }, [appState, errorMessage])
+
+  async function openDisclaimer(event) {
+    disclaimerOpener.current = event.currentTarget
+    setShowDisclaimerModal(true)
+    if (!privacy) {
+      try {
+        const response = await sessionFetch('/api/privacy', null, { signal: AbortSignal.timeout(5000) })
+        if (response.ok) setPrivacy(await response.json())
+      } catch {
+        // Disclosure stays available when the API is unreachable.
+      }
+    }
   }
 
-  async function addFiles(fileList) {
-    if (!canMutateFiles(appState)) {
-      return
-    }
-    if (!fileList || fileList.length === 0) {
-      return
-    }
-
-    const alreadySelected = {
-      count: selectedItems.length,
-      bytes: selectedItems.reduce((sum, item) => sum + item.file.size, 0),
-    }
-    const { accepted, errors } = await splitReportFiles(fileList, alreadySelected)
-
-    if (accepted.length > 0) {
-      const newItems = accepted.map((file) => ({
-        id: crypto.randomUUID(),
-        file,
-        sizeLabel: formatFileSize(file.size),
-      }))
-      setSelectedItems((current) => [...current, ...newItems])
-      if (appState === APP_STATES.SUCCESS) {
-        clearStoredSession()
-        setAnalysis(null)
-        setAnalysisId(null)
-      }
-      dispatch({ type: APP_ACTIONS.FILES_CHANGED })
-    }
-
-    setErrorMessage('')
-    setFileErrors(errors.map((entry) => `${entry.file}: ${entry.reason}`))
+  function updateSelected(items) {
+    fileItems.current = items
+    setSelectedItems(items)
   }
 
-  function removeItem(id) {
-    if (!canMutateFiles(appState)) {
-      return
-    }
-    setSelectedItems((current) => {
-      return current.filter((entry) => entry.id !== id)
+  function addFiles(fileList) {
+    if (!canMutateFiles(appState) || activeRun.current || resetPending.current || !fileList?.length) return
+    const files = Array.from(fileList)
+    const generation = fileGeneration.current
+    remainingFileChecks.current += 1
+    setIsCheckingFiles(true)
+    fileQueue.current = fileQueue.current.then(async () => {
+      if (generation !== fileGeneration.current) return
+      const existing = fileItems.current
+      const { accepted, errors } = await splitReportFiles(files, {
+        count: existing.length,
+        bytes: existing.reduce((sum, item) => sum + item.file.size, 0),
+      })
+      if (generation !== fileGeneration.current) return
+      if (accepted.length) {
+        const newItems = accepted.map((file) => ({
+          id: crypto.randomUUID(),
+          file,
+          sizeLabel: formatFileSize(file.size),
+        }))
+        const next = [...fileItems.current, ...newItems]
+        updateSelected(next)
+        setFileAnnouncement(`${accepted.length} ${accepted.length === 1 ? 'file' : 'files'} added. ${next.length} selected.`)
+        setErrorMessage('')
+        dispatch({ type: APP_ACTIONS.FILES_CHANGED })
+      } else {
+        setFileAnnouncement('')
+      }
+      setFileErrors(errors.map((entry) => `${entry.file}: ${entry.reason}`))
+    }).catch(() => {
+      if (generation === fileGeneration.current) {
+        setFileAnnouncement('')
+        setFileErrors(['A selected file could not be read.'])
+      }
+    }).finally(() => {
+      remainingFileChecks.current -= 1
+      if (remainingFileChecks.current === 0) setIsCheckingFiles(false)
     })
+  }
+
+  function replaceSelection(items, announcement) {
+    if (!canMutateFiles(appState) || activeRun.current || resetPending.current || remainingFileChecks.current > 0) return
+    fileGeneration.current += 1
+    updateSelected(items)
+    setFileAnnouncement(announcement)
     dispatch({ type: APP_ACTIONS.FILES_CHANGED })
   }
 
-  function clearStoredSession() {
+  function focusFilePicker() {
+    const picker = document.getElementById(`${FILE_INPUT_ID}-choose`)
+      ?? document.querySelector('.scanora-attach-button:not(:disabled)')
+      ?? document.getElementById('report-findings-heading')
+    picker?.focus()
+  }
+
+  function removeFile(id, event) {
+    const row = event.currentTarget.closest('li')
+    const neighbor = row?.nextElementSibling ?? row?.previousElementSibling
+    const items = fileItems.current
+    const removed = items.find((item) => item.id === id)
+    if (!removed) return
+    const next = items.filter((item) => item.id !== id)
+    replaceSelection(next, `${removed.file.name} removed. ${next.length} ${next.length === 1 ? 'file' : 'files'} selected.`)
+    if (neighbor) neighbor.querySelector('button')?.focus()
+    else focusFilePicker()
+  }
+
+  function clearFiles() {
+    replaceSelection([], 'Selected files cleared.')
+    focusFilePicker()
+  }
+
+  function openConfirmation(event, action) {
+    confirmationOpener.current = event.currentTarget
+    setConfirmation(action)
+  }
+
+  async function confirmSessionAction() {
+    if (resetPending.current) return
+    const replace = confirmation === 'replace'
+    const files = fileItems.current
+    const token = sessionRef.current?.token
+    resetPending.current = true
+    setIsResetting(true)
+    setNotice(null)
     try {
-      sessionStorage.removeItem(SESSION_KEY)
-      // Legacy un-namespaced key plus the key bound to this analysis.
-      sessionStorage.removeItem(CHAT_STORAGE_KEY)
-      clearStoredChat(analysisId)
+      if (token) {
+        const response = await sessionFetch('/api/session', token, {
+          method: 'DELETE',
+          signal: AbortSignal.timeout(10000),
+        })
+        if (!response.ok && response.status !== 401) throw new Error()
+      }
+      confirmationOpener.current = null
+      resetLocal(replace)
+      setConfirmation(null)
+      if (replace) void handleAnalyze(files, true)
+      else setNotice({ kind: 'success', text: 'Session cleared.' })
     } catch {
-      // Ignore storage errors during reset.
+      setConfirmation(null)
+      setNotice({ kind: 'error', text: 'Scanora could not confirm session deletion. Try clearing the session again.' })
+    } finally {
+      resetPending.current = false
+      setIsResetting(false)
     }
   }
 
-  function startOver() {
-    analysisScopeRef.current.cancel()
-    clearStoredSession()
-    clearSelectedFiles({ force: true })
-    setAnalysis(null)
-    setAnalysisId(null)
-    dispatch({ type: APP_ACTIONS.RESET_SCAN })
-    setErrorMessage('')
-    setFileErrors([])
-    shouldFocusUploadRef.current = true
+  async function requestStop(target) {
+    setNotice({ kind: 'pending', text: 'Requesting cancellation…' })
+    try {
+      const response = await taskAction('cancel', target.taskId, target.token, AbortSignal.timeout(10000))
+      const data = await readResponse(response, 'Cancellation could not be confirmed.')
+      if (cancellation.current !== target) return
+      if (data.status === 'cancelled') {
+        setNotice({ kind: 'success', text: 'Analysis cancelled. Gemini may still process a request already sent.' })
+      } else if (data.status === 'completed' || data.status === 'partially_completed') {
+        if (target.retry) {
+          const deleted = await taskAction('delete', target.taskId, target.token, AbortSignal.timeout(10000))
+          if (!deleted.ok) throw new Error()
+          if (cancellation.current === target) {
+            setNotice({ kind: 'info', text: 'The retry finished before cancellation. Your previous analysis is still open.' })
+          }
+        } else {
+          setNotice({ kind: 'info', text: 'Analysis finished before cancellation. Clear the session to remove its results.' })
+        }
+      } else if (data.status === 'failed' || data.status === 'expired') {
+        setNotice({ kind: 'info', text: 'Analysis had already ended.' })
+      } else {
+        throw new Error()
+      }
+    } catch (error) {
+      if (cancellation.current !== target) return
+      if (error.status === 401) {
+        expireSession()
+      } else if (error.status === 404) {
+        setNotice({ kind: 'info', text: 'This analysis is no longer available.' })
+      } else {
+        setNotice({ kind: 'cancel-error', text: 'Scanora could not confirm cancellation. The analysis may still be running.' })
+      }
+    }
   }
 
   function stopAnalysis() {
-    analysisScopeRef.current.cancel()
-    dispatch({ type: APP_ACTIONS.STOP_ANALYSIS })
+    const target = activeRun.current
+    if (!target) return
+    runScope.current.cancel()
+    activeRun.current = null
+    if (target.retry) {
+      setRetrySource(null)
+    } else {
+      shouldFocusUploadRef.current = true
+      dispatch({ type: APP_ACTIONS.STOP_ANALYSIS })
+    }
     setErrorMessage('')
+    if (target.taskId) {
+      cancellation.current = target
+      void requestStop(target)
+    } else {
+      setNotice({ kind: 'info', text: 'Stopped before report upload.' })
+    }
   }
 
-  async function handleAnalyze() {
-    if (isAnalyzing) {
-      return
-    }
-
-    if (selectedItems.length === 0) {
+  async function handleAnalyze(files = fileItems.current, replacing = false, retry = null) {
+    if (activeRun.current || remainingFileChecks.current > 0 || (resetPending.current && !replacing)) return
+    if (!files.length) {
       dispatch({ type: APP_ACTIONS.ANALYSIS_FAILED })
-      setErrorMessage('Choose at least one report image before analyzing.')
+      setErrorMessage('Choose at least one report before analyzing.')
       return
     }
-
-    const formData = new FormData()
-    selectedItems.forEach((item) => {
-      formData.append('files', item.file)
-    })
-
-    const run = analysisScopeRef.current.begin()
-    const isRunCurrent = () => analysisScopeRef.current.isCurrent(run.id)
-
+    const run = runScope.current.begin()
+    const isRunCurrent = () => runScope.current.isCurrent(run.id)
+    const target = { taskId: null, token: null, retry }
+    activeRun.current = target
+    cancellation.current = null
+    if (!retry) fileGeneration.current += 1
+    setNotice(null)
     setErrorMessage('')
-    dispatch({ type: APP_ACTIONS.START_ANALYSIS })
+    setPhase('starting')
+    setProgress(null)
+    setSubmittedFiles(files.map((item) => item.file.name))
+    if (retry) setRetrySource(retry.sourceId)
+    else dispatch({ type: APP_ACTIONS.START_ANALYSIS })
 
     try {
-      const response = await fetch(apiUrl('/api/analyze'), {
+      let currentSession = sessionRef.current
+      if (!currentSession || currentSession.expiresAt <= Date.now()) {
+        if (retry) {
+          expireSession()
+          return
+        }
+        const response = await sessionFetch('/api/session', null, { method: 'POST', signal: run.signal })
+        const data = await readResponse(response, 'A Scanora session could not be started.')
+        if (!isRunCurrent()) return
+        if (!data?.session_token || !Number.isFinite(data.session_seconds)) throw new AnalysisIssue(ANALYSIS_ERROR)
+        currentSession = { token: data.session_token, expiresAt: Date.now() + data.session_seconds * 1000 }
+        sessionRef.current = currentSession
+        setSession(currentSession)
+        setPrivacy({ session_seconds: data.session_seconds, result_seconds: data.result_seconds })
+      }
+      target.token = currentSession.token
+
+      const reservation = await sessionFetch('/api/analyze/reserve', target.token, {
         method: 'POST',
+        signal: run.signal,
+      })
+      const reserved = await readResponse(reservation, ANALYSIS_ERROR)
+      if (!isRunCurrent()) return
+      if (!reserved?.task_id) throw new AnalysisIssue(ANALYSIS_ERROR)
+      target.taskId = reserved.task_id
+      const formData = new FormData()
+      files.forEach((item) => formData.append('files', item.file))
+      setPhase('uploading')
+      const upload = await sessionFetch('/api/analyze', target.token, {
+        method: 'POST',
+        headers: {
+          'X-Scanora-Task': target.taskId,
+          ...(retry && { 'X-Scanora-Retry-Task': retry.previous.taskId, 'X-Scanora-Retry-Source': retry.sourceId }),
+        },
         body: formData,
         signal: run.signal,
       })
-
-      let data = null
-      try {
-        data = await response.json()
-      } catch {
-        data = null
+      const uploaded = await readResponse(upload, ANALYSIS_ERROR)
+      if (!isRunCurrent()) return
+      if (uploaded?.task_id !== target.taskId) {
+        if (!retry || !uploaded?.task_id || !['completed', 'partially_completed'].includes(uploaded.status)) {
+          throw new AnalysisIssue(ANALYSIS_ERROR)
+        }
+        void taskAction('delete', target.taskId, target.token, AbortSignal.timeout(10000)).catch(() => {})
+        target.taskId = uploaded.task_id
       }
+      if (uploaded.status === 'queued' || uploaded.status === 'processing') setPhase(uploaded.status)
 
-      // A superseded or cancelled run must never touch state.
-      if (!isRunCurrent()) {
-        return
-      }
-
-      if (!response.ok) {
-        dispatch({ type: APP_ACTIONS.ANALYSIS_FAILED })
-        setErrorMessage(
-          messageFromResponse(
-            response,
-            data,
-            'Your reports could not be analyzed. Please try again.',
-          ),
-        )
-        return
-      }
-
-      if (
-        !data ||
-        data.status !== 'processing' ||
-        typeof data.task_id !== 'string' ||
-        !data.task_id
-      ) {
-        dispatch({ type: APP_ACTIONS.ANALYSIS_FAILED })
-        setErrorMessage('Your reports could not be analyzed. Please try again.')
-        return
-      }
-
-      let result = null
       while (isRunCurrent()) {
-        const statusResponse = await getAnalysisStatus(data.task_id, run.signal)
-        let task = null
-        try {
-          task = await statusResponse.json()
-        } catch {
-          task = null
-        }
-
-        if (!isRunCurrent()) {
-          return
-        }
-        if (!statusResponse.ok) {
-          dispatch({ type: APP_ACTIONS.ANALYSIS_FAILED })
-          setErrorMessage(
-            messageFromResponse(
-              statusResponse,
-              task,
-              'Your reports could not be analyzed. Please try again.',
-            ),
-          )
-          return
-        }
-        if (task?.status === 'processing') {
-          await waitForNextPoll()
+        const statusRequestedAt = Date.now()
+        const status = await taskAction('status', target.taskId, target.token, run.signal)
+        const task = await readResponse(status, ANALYSIS_ERROR)
+        if (!isRunCurrent()) return
+        if (task?.status === 'queued' || task?.status === 'processing') {
+          setPhase(task.status)
+          setProgress(task.progress ?? null)
+          await waitForNextPoll(run.signal)
           continue
         }
-        if (task?.status === 'failed') {
-          dispatch({ type: APP_ACTIONS.ANALYSIS_FAILED })
-          setErrorMessage(
-            typeof task.error === 'string'
-              ? task.error
-              : 'Your reports could not be analyzed. Please try again.',
-          )
+        if (task?.status === 'failed') throw new AnalysisIssue(typeof task.error === 'string' ? task.error : ANALYSIS_ERROR)
+        if (task?.status === 'expired') throw new AnalysisIssue('Analysis took too long. Please try again.')
+        if (!['completed', 'partially_completed'].includes(task?.status) || !task.success || !task.analysis || !task.analysis_id) {
+          throw new AnalysisIssue(ANALYSIS_ERROR)
+        }
+        const serverExpiresAt = Number.isFinite(task.expires_in_seconds)
+          ? Math.min(currentSession.expiresAt, statusRequestedAt + task.expires_in_seconds * 1000)
+          : currentSession.expiresAt
+        const expiresAt = Math.min(serverExpiresAt, retry?.previous.expiresAt ?? Infinity)
+        if (expiresAt <= Date.now()) throw new AnalysisIssue('This analysis expired. Please try again.')
+        // Upload IDs are positional and assigned by the backend before extraction.
+        const originals = retry
+          ? new Map(retry.previous.originals).set(retry.sourceId, files[0].file)
+          : new Map(files.map((item, index) => [`source-${index + 1}`, item.file]))
+        setResult({ analysis: task.analysis, id: task.analysis_id, taskId: target.taskId, expiresAt, originals })
+        if (retry) {
+          setRetrySource(null)
+          setNotice({ kind: 'success', text: 'Report added. Questions now use the updated analysis.' })
+          void taskAction('delete', retry.previous.taskId, target.token, AbortSignal.timeout(10000)).catch(() => {})
           return
         }
-        if (
-          task?.status !== 'completed' ||
-          task.success !== true ||
-          !task.analysis ||
-          typeof task.analysis_id !== 'string' ||
-          !task.analysis_id
-        ) {
-          dispatch({ type: APP_ACTIONS.ANALYSIS_FAILED })
-          setErrorMessage('Your reports could not be analyzed. Please try again.')
-          return
-        }
-        result = task
-        break
-      }
-
-      if (!isRunCurrent() || !result) {
+        updateSelected([])
+        setFileAnnouncement('')
+        setFileErrors([])
+        dispatch({ type: APP_ACTIONS.FINISH_ANALYSIS })
         return
       }
-
-      try {
-        // Drop any legacy unbound chat history; new chats bind to analysis_id.
-        sessionStorage.removeItem(CHAT_STORAGE_KEY)
-      } catch {
-        // Persistence is best-effort.
-      }
-      setAnalysis(result.analysis)
-      setAnalysisId(result.analysis_id)
-      dispatch({ type: APP_ACTIONS.FINISH_ANALYSIS })
-    } catch (err) {
-      if (!isRunCurrent()) {
+    } catch (error) {
+      if (!isRunCurrent()) return
+      if (error.status === 401) {
+        expireSession()
         return
       }
-      if (err && err.name === 'AbortError') {
-        // Cancelled via startOver(), which already reset state to idle.
-        return
+      if (target.taskId) {
+        void taskAction('delete', target.taskId, target.token, AbortSignal.timeout(10000)).catch(() => {})
       }
-      dispatch({ type: APP_ACTIONS.ANALYSIS_FAILED })
-      setErrorMessage(
-        'Scanora could not reach the server. Make sure the backend is running and try again.',
-      )
+      const message = error instanceof TypeError
+        ? 'Scanora could not reach the server. Please try again.'
+        : error instanceof AnalysisIssue ? error.message : ANALYSIS_ERROR
+      if (retry) {
+        setRetrySource(null)
+        setNotice({ kind: 'error', text: message })
+      } else {
+        dispatch({ type: APP_ACTIONS.ANALYSIS_FAILED })
+        setErrorMessage(message)
+      }
+    } finally {
+      if (activeRun.current === target) activeRun.current = null
     }
   }
 
-  const activeErrors =
-    appState === APP_STATES.ERROR && errorMessage ? [errorMessage] : fileErrors
-  const activeSession =
-    isAnalyzing || (appState === APP_STATES.SUCCESS && Boolean(analysis))
-  const submittedFiles = selectedItems.length
-    ? selectedItems.map((item) => item.file.name)
-    : analysis?.reports?.map((report) => report.source_label).filter(Boolean) || []
+  const showingResults = appState === APP_STATES.SUCCESS && Boolean(result)
+  const hasSession = Boolean(session) || isAnalyzing || showingResults
+  const noticeIsError = notice?.kind === 'error' || notice?.kind === 'cancel-error'
+  const fileList = (
+    <ImagePreviewList items={selectedItems} onRemove={removeFile} onClearAll={clearFiles} disabled={isCheckingFiles} />
+  )
+
+  const noticeUi = notice && (
+    <div className="scanora-session-notice" data-tone={noticeIsError ? 'error' : notice.kind}>
+      <p role={noticeIsError ? 'alert' : undefined} aria-hidden={noticeIsError ? undefined : true}>{notice.text}</p>
+      {notice.kind === 'cancel-error' && (
+        <button type="button" className="scanora-control scanora-control-secondary scanora-focus-ring" onClick={() => requestStop(cancellation.current)}>
+          Retry stop
+        </button>
+      )}
+    </div>
+  )
 
   return (
-    <main
-      className={`scanora-page ${activeSession ? 'scanora-page-active' : 'scanora-page-landing'}`}
-    >
+    <div className={`scanora-page ${showingResults ? 'scanora-page-active' : 'scanora-page-landing'}`}>
+      <a href="#scanora-main" className="scanora-skip-link scanora-focus-ring">Skip to main content</a>
       <header className="scanora-header">
         <div className="scanora-header-inner">
           <ScanoraBrand />
-          <div className="scanora-header-actions">
-            {!activeSession && (
-              <span className="scanora-session-badge">
-                <svg
-                  viewBox="0 0 16 16"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.4"
-                  aria-hidden="true"
-                >
-                  <circle cx="8" cy="8" r="5.5" />
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M8 4.8V8l2.1 1.3" />
-                </svg>
-                Session only
-              </span>
-            )}
-            {activeSession && (
-              <button
-                type="button"
-                onClick={startOver}
-                className="scanora-new-scan scanora-focus-ring"
-              >
-                New Scan
-              </button>
-            )}
-          </div>
+          {hasSession ? (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              className="scanora-control scanora-control-secondary scanora-focus-ring"
+              onClick={(event) => openConfirmation(event, 'clear')}
+            >
+              Clear Session
+            </button>
+          ) : (
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              aria-controls="medical-disclaimer-dialog"
+              className="scanora-text-control scanora-focus-ring"
+              onClick={openDisclaimer}
+            >
+              Privacy &amp; safety
+            </button>
+          )}
         </div>
       </header>
 
-      {activeSession ? (
-        <section className="scanora-thread" aria-label="Report analysis conversation">
-          {submittedFiles.length > 0 && (
-            <div className="scanora-user-turn">
-              <span className="scanora-turn-label">Your reports</span>
-              <ul>
-                {submittedFiles.map((name, index) => (
-                  <li key={`${name}-${index}`}>{name}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {isAnalyzing ? (
-            <>
-              <AnalysisProgress />
-              <ReportChat
-                key="analysis-pending"
-                isAnalysisBusy
-                onAttachFiles={addFiles}
-                onStopAnalysis={stopAnalysis}
-              />
-            </>
-          ) : (
-            <>
-              <AnalysisResultView
-                analysis={analysis}
-                analysisId={analysisId}
-                onAttachFiles={addFiles}
-                attachmentErrors={fileErrors}
-                onOpenDisclaimer={() => setShowDisclaimerModal(true)}
-              />
-            </>
-          )}
-        </section>
-      ) : (
-        <section className="scanora-landing">
-          <div className="scanora-hero">
-            <p className="scanora-hero-badge">
-              <span className="scanora-hero-indicator" aria-hidden="true" />
-              AI Report Analyzer
-            </p>
-            <h1 id="upload-heading" tabIndex={-1} className="scanora-page-title">
-              Understand Your Reports, <span className="scanora-accent-italic">Simply.</span>
-            </h1>
-            <p className="scanora-hero-copy">
-              We help simplify medical information so you can better understand what your reports are telling you.
-            </p>
-
-            <ul className="scanora-reassurance" aria-label="Scanora benefits">
-              <li>
-                <span className="scanora-check-badge">
-                  <svg className="size-3" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                    <circle cx="6" cy="6" r="6" fill="var(--color-scanora-brand)" />
-                    <path d="M3.5 6l1.75 1.75L8.5 4" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </span>
-                Clear explanations
-              </li>
-              <li>
-                <span className="scanora-check-badge">
-                  <svg className="size-3" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                    <circle cx="6" cy="6" r="6" fill="var(--color-scanora-brand)" />
-                    <path d="M3.5 6l1.75 1.75L8.5 4" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </span>
-                Session-based
-              </li>
-              <li>
-                <span className="scanora-check-badge">
-                  <svg className="size-3" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-                    <circle cx="6" cy="6" r="6" fill="var(--color-scanora-brand)" />
-                    <path d="M3.5 6l1.75 1.75L8.5 4" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                  </svg>
-                </span>
-                No account needed
-              </li>
-            </ul>
-
-            <section className="scanora-upload-card" aria-label="Upload your reports">
-              <UploadArea
-                inputId={FILE_INPUT_ID}
-                errorId={FILE_ERROR_ID}
-                errors={activeErrors}
-                isDragging={isDragging}
-                disabled={isAnalyzing}
-                onDragOver={(event) => {
-                  event.preventDefault()
-                  setIsDragging(true)
-                }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={(event) => {
-                  event.preventDefault()
-                  setIsDragging(false)
-                  addFiles(event.dataTransfer.files)
-                }}
-                onFilesChosen={addFiles}
-              />
-
-              <ImagePreviewList
-                items={selectedItems}
-                onRemove={removeItem}
-                onClearAll={() => clearSelectedFiles()}
-                disabled={isAnalyzing}
-              />
-
-              <button
-                type="button"
-                onClick={() => {
-                  if (selectedItems.length === 0) {
-                    document.getElementById(FILE_INPUT_ID)?.click()
-                    return
-                  }
-                  handleAnalyze()
-                }}
-                disabled={isAnalyzing}
-                aria-busy={isAnalyzing}
-                className="scanora-upload-submit scanora-focus-ring"
-              >
-                {selectedItems.length === 0 ? 'Select Files to Analyze' : 'Analyze Reports'}
-                <svg
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.7"
-                  aria-hidden="true"
-                >
-                  <path d="M3.5 10h12m-5-5 5 5-5 5" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </button>
-              <p className="scanora-upload-next">
-                Get a plain-language summary, flagged values, and follow-up Q&amp;A.
-              </p>
-            </section>
-          </div>
-          <PageFooter onOpenDisclaimer={() => setShowDisclaimerModal(true)} />
-        </section>
-      )}
-      <dialog
-        ref={disclaimerDialogRef}
-        id="medical-disclaimer-dialog"
-        className="scanora-disclaimer-dialog"
-        aria-labelledby="medical-disclaimer-title"
-        aria-describedby="medical-disclaimer-copy"
-        aria-modal="true"
-        onCancel={() => setShowDisclaimerModal(false)}
-        onClose={() => setShowDisclaimerModal(false)}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            setShowDisclaimerModal(false)
-          }
-        }}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') {
-            event.preventDefault()
-            setShowDisclaimerModal(false)
-          }
-        }}
-      >
-        <section className="scanora-disclaimer-card">
-          <div className="scanora-disclaimer-header">
-            <span className="scanora-disclaimer-eyebrow">Medical Disclaimer</span>
-            <button
-              type="button"
-              className="scanora-disclaimer-close scanora-focus-ring"
-              aria-label="Close medical disclaimer"
-              onClick={() => setShowDisclaimerModal(false)}
+      <main id="scanora-main" tabIndex={-1} className="scanora-main">
+        <p className="sr-only" role="status" aria-label="Session status" aria-atomic="true">
+          {!noticeIsError && notice?.text}
+        </p>
+        <p className="sr-only" role="status" aria-label="File selection" aria-atomic="true">
+          {isCheckingFiles ? 'Checking selected files…' : fileAnnouncement}
+        </p>
+        {showingResults ? (
+          <section className="scanora-thread" aria-label="Report analysis conversation">
+            {noticeUi}
+            <AnalysisResultView
+              key={result.id}
+              analysis={result.analysis}
+              analysisId={result.id}
+              originals={result.originals}
+              retrySource={retrySource}
+              onStopRetry={stopAnalysis}
+              onRetry={(sourceId, file) => handleAnalyze([{ file }], false, { sourceId, previous: result })}
+              sessionToken={session?.token}
+              onSessionExpired={expireSession}
+              onAnalysisExpired={expireResult}
+              onAttachFiles={addFiles}
+              attachmentErrors={fileErrors}
+              onOpenDisclaimer={openDisclaimer}
             >
-              <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-              </svg>
-            </button>
-          </div>
-          <h2 id="medical-disclaimer-title" className="scanora-disclaimer-title">
-            For educational use — always consult your doctor.
-          </h2>
-          <p id="medical-disclaimer-copy" className="scanora-disclaimer-copy">
-            Scanora is an educational reading aid designed to help explain lab reports and
-            biomarker values in plain language. It does not provide medical diagnoses,
-            treatment plans, or professional medical evaluations. For health decisions or
-            concerns about your results, please consult a qualified physician.
-          </p>
-          <button
-            type="button"
-            className="scanora-disclaimer-confirm scanora-focus-ring"
-            onClick={() => setShowDisclaimerModal(false)}
-          >
-            Got it
+              {selectedItems.length > 0 && (
+                <section aria-labelledby="replacement-files-title" className="scanora-replacement">
+                  <h2 id="replacement-files-title" className="scanora-section-title">Files for the next analysis</h2>
+                  {fileList}
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    disabled={isCheckingFiles}
+                    className="scanora-control scanora-control-secondary scanora-focus-ring"
+                    onClick={(event) => openConfirmation(event, 'replace')}
+                  >
+                    Review replacement
+                  </button>
+                </section>
+              )}
+            </AnalysisResultView>
+          </section>
+        ) : (
+          <>
+            <div className="scanora-landing">
+              <div className="scanora-intro">
+                <h1 id="upload-heading" tabIndex={-1} className="scanora-page-title">Understand your medical reports.</h1>
+                <p className="scanora-hero-copy">
+                  See which values fall outside the ranges printed on your report and ask what they mean in plain language.
+                </p>
+              </div>
+
+              <section className="scanora-upload-card" aria-label="Upload your reports">
+                {isAnalyzing ? (
+                  <AnalysisProgress phase={phase} progress={progress} files={submittedFiles} onStop={stopAnalysis} />
+                ) : (
+                  <>
+                    <h2 className="scanora-workspace-title">Upload your reports</h2>
+                    <p className="scanora-workspace-copy">Choose clear images or PDFs with readable text.</p>
+                    {noticeUi}
+                    <UploadArea
+                      inputId={FILE_INPUT_ID}
+                      errorId={FILE_ERROR_ID}
+                      errors={fileErrors}
+                      hasFiles={selectedItems.length > 0}
+                      onFilesChosen={addFiles}
+                    />
+                    {fileList}
+                    {appState === APP_STATES.ERROR && errorMessage && (
+                      <div className="scanora-error scanora-focus-ring" role="alert" aria-label="Analysis error" tabIndex={-1} ref={analysisErrorRef}>
+                        <p className="scanora-alert-title">Analysis could not finish</p>
+                        <p>{errorMessage}</p>
+                      </div>
+                    )}
+                    {selectedItems.length > 0 && (
+                      <button type="button" disabled={isCheckingFiles} className="scanora-control scanora-control-primary scanora-upload-submit scanora-focus-ring" onClick={() => handleAnalyze()}>
+                        {isCheckingFiles ? 'Checking files…' : appState === APP_STATES.ERROR ? 'Retry analysis' : `Analyze ${selectedItems.length} ${selectedItems.length === 1 ? 'report' : 'reports'}`}
+                      </button>
+                    )}
+                  </>
+                )}
+                <div className="scanora-workspace-privacy">
+                  <p>Your reports go to Scanora and Google Gemini for processing. Scanora keeps your results temporarily.</p>
+                  {hasSession && (
+                    <button
+                      type="button"
+                      className="scanora-text-control scanora-focus-ring"
+                      aria-haspopup="dialog"
+                      aria-controls="medical-disclaimer-dialog"
+                      onClick={openDisclaimer}
+                    >
+                      How your reports are handled
+                    </button>
+                  )}
+                </div>
+              </section>
+              <div className="scanora-reading-note">
+                <h2>Checking your results</h2>
+                <p>AI can misread results. Check important values against your report and discuss health decisions with a qualified healthcare professional.</p>
+              </div>
+            </div>
+            <footer className="scanora-landing-footer">
+              <span>No account needed</span>
+              <span>Created by <a className="scanora-focus-ring" href="https://x.com/thevishal365" target="_blank" rel="noopener noreferrer">Vishal</a> with LLMs</span>
+            </footer>
+          </>
+        )}
+      </main>
+
+      <ScanoraDialog
+        id="session-confirmation"
+        open={Boolean(confirmation)}
+        returnFocusRef={confirmationOpener}
+        title={confirmation === 'replace' ? 'Replace this analysis?' : 'Clear this session?'}
+        description={confirmation === 'replace'
+          ? 'Scanora will clear the current analysis and chat, then analyze only the newly selected files.'
+          : 'Scanora will remove your selected files, analysis and chat, and cancel any active Scanora analysis.'}
+        busy={isResetting}
+        onDismiss={() => setConfirmation(null)}
+      >
+        <div className="scanora-session-actions" aria-busy={isResetting}>
+          <button type="button" data-dialog-focus className="scanora-control scanora-control-secondary scanora-focus-ring" disabled={isResetting} onClick={() => setConfirmation(null)}>
+            Cancel
           </button>
-        </section>
-      </dialog>
-    </main>
+          <button type="button" className="scanora-control scanora-control-primary scanora-focus-ring" disabled={isResetting} onClick={confirmSessionAction}>
+              {isResetting ? 'Clearing…' : confirmation === 'replace' ? 'Replace Analysis' : 'Clear Session'}
+          </button>
+        </div>
+      </ScanoraDialog>
+
+      <ScanoraDialog
+        id="medical-disclaimer-dialog"
+        open={showDisclaimerModal}
+        returnFocusRef={disclaimerOpener}
+        title="Privacy and medical limitations"
+        description="AI may misread report values or give incorrect explanations. Use Scanora as an educational reading aid and consult a qualified healthcare professional for medical interpretation and decisions."
+        onDismiss={() => setShowDisclaimerModal(false)}
+      >
+        <p className="scanora-disclaimer-copy">
+          Scanora uploads your reports to its backend and sends report contents to Google Gemini for analysis. Report context and chat messages may be sent to Gemini for follow-up answers.
+        </p>
+        <p className="scanora-disclaimer-copy">
+          {privacy?.session_seconds && privacy?.result_seconds
+            ? `Scanora keeps completed report data for up to ${retentionLabel(privacy.result_seconds)}, within a session of up to ${retentionLabel(privacy.session_seconds)}.`
+            : "Scanora keeps report data temporarily, within the server's session and result limits."}
+          {' '}While results are open, originals are held in this browser for source inspection. Clear Session removes Scanora data from your browser and the session data held by Scanora. Gemini handles data already submitted under its own terms and service configuration.
+          {' '}<a className="scanora-focus-ring" href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer">Gemini API terms</a>
+        </p>
+        <div className="scanora-session-actions">
+          <button type="button" data-dialog-focus className="scanora-control scanora-control-primary scanora-focus-ring" onClick={() => setShowDisclaimerModal(false)}>
+            Close
+          </button>
+        </div>
+      </ScanoraDialog>
+    </div>
   )
 }
 

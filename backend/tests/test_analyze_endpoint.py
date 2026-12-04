@@ -2,24 +2,16 @@ from pathlib import Path
 import asyncio
 
 import pytest
-from fastapi.testclient import TestClient
 
 import main as main_module
-from main import app
+from tests.helpers import PNG_BYTES, image_bytes
 
 FIXTURE_PDF = (Path(__file__).parent / "fixtures" / "sample.pdf").read_bytes()
 MAX_FILE_BYTES = 10 * 1024 * 1024
 
-PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"png-body"
-JPEG_BYTES = b"\xff\xd8\xff" + b"jpeg-body"
+JPEG_BYTES = image_bytes("JPEG")
 PDF_BYTES = FIXTURE_PDF
 TEXT_BYTES = b"hello world, definitely not a pdf"
-
-
-@pytest.fixture()
-def client():
-    with TestClient(app) as test_client:
-        yield test_client
 
 
 @pytest.fixture()
@@ -80,48 +72,42 @@ def test_analyze_returns_task_before_background_work_finishes(client, monkeypatc
         files=[("files", ("cbc.png", PNG_BYTES, "image/png"))],
     )
     assert response.status_code == 202
-    assert response.json()["status"] == "processing"
+    assert response.json()["status"] == "queued"
 
-    status = client.get(f"/api/analyze/status/{response.json()['task_id']}")
+    status = client.post("/api/analyze/status", json={"task_id": response.json()["task_id"]})
     assert status.status_code == 200
     assert status.json()["status"] == "processing"
     assert poll_analysis(client, response).json()["status"] == "completed"
 
 
 def test_unknown_analysis_task_returns_404(client):
-    response = client.get("/api/analyze/status/not-a-task")
+    response = client.post("/api/analyze/status", json={"task_id": "not-a-task"})
     assert response.status_code == 404
 
 
-def test_prune_analysis_tasks_expires_records_at_ttl_boundary():
-    now = 1000.0
-    main_module._ANALYSIS_TASKS.update(
-        {
-            "stale-processing": {
-                "status": "processing",
-                "updated_at": now - main_module.ANALYSIS_TASK_TTL_SECONDS,
-            },
-            "stale-completed": {
-                "status": "completed",
-                "updated_at": now - main_module.ANALYSIS_TASK_TTL_SECONDS,
-            },
-            "fresh-processing": {
-                "status": "processing",
-                "updated_at": now - 1,
-            },
-            "fresh-completed": {
-                "status": "completed",
-                "updated_at": now - 1,
-            },
-        }
-    )
+def test_prune_analysis_tasks_expires_records_at_ttl_boundary(monkeypatch):
+    from config import Settings
+    from session_state import SessionState
 
-    main_module._prune_analysis_tasks(now)
-
-    assert "stale-processing" not in main_module._ANALYSIS_TASKS
-    assert "stale-completed" not in main_module._ANALYSIS_TASKS
-    assert "fresh-processing" in main_module._ANALYSIS_TASKS
-    assert "fresh-completed" in main_module._ANALYSIS_TASKS
+    clock = [1000.0]
+    monkeypatch.setattr("session_state.time.monotonic", lambda: clock[0])
+    state = SessionState(Settings(execution_seconds=10, result_seconds=30))
+    owner = state.session(state.create_session())
+    expired_running = state.reserve(owner)
+    stale_result = state.reserve(owner)
+    state.tasks[expired_running].status = "processing"
+    state.tasks[expired_running].deadline = clock[0] + state.settings.execution_seconds
+    state.finish(state.tasks[stale_result], "completed", analysis={})
+    clock[0] += 10
+    state.prune()
+    assert state.tasks[expired_running].status == "expired"
+    assert state.tasks[stale_result].status == "completed"
+    clock[0] += 19
+    recent = state.reserve(owner)
+    clock[0] += 1
+    state.prune()
+    assert stale_result not in state.tasks
+    assert state.tasks[recent].status == "queued"
 
 
 def test_valid_pdf(client, patched_analyze, poll_analysis):

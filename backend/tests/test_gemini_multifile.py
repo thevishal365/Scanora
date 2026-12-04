@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from services import gemini_service
+from tests.helpers import FakeGeminiClient
 from services.analysis_schema import GeminiServiceError
 
 SOURCE_PATTERN = re.compile(r'source_id "([^"]+)"')
@@ -66,7 +67,7 @@ def _install_fake_client(monkeypatch, response_source_id=None):
     monkeypatch.setattr(
         gemini_service.genai,
         "Client",
-        lambda **kwargs: SimpleNamespace(aio=SimpleNamespace(models=FakeModel())),
+        lambda **kwargs: FakeGeminiClient(FakeModel()),
     )
     monkeypatch.setattr(
         gemini_service, "_settings", lambda: ("test-api-key", "test-model")
@@ -138,7 +139,7 @@ def test_invalid_source_id_lists_fail_before_provider_call(monkeypatch, source_i
     assert raised.value.code == "invalid_response"
 
 
-def test_each_file_is_cached_independently(monkeypatch):
+def test_repeated_batch_calls_gemini_for_each_file(monkeypatch):
     calls = _install_fake_client(monkeypatch)
     files = [(b"first-file", "image/png"), (b"second-file", "image/png")]
 
@@ -150,8 +151,111 @@ def test_each_file_is_cached_independently(monkeypatch):
 
     result = asyncio.run(invoke())
 
-    assert len(calls) == 2
+    assert len(calls) == 4
     assert [report["source_id"] for report in result["reports"]] == [
         "source-1",
         "source-2",
     ]
+
+
+def test_parallel_reports_preserve_order_and_survive_one_invalid_response(monkeypatch):
+    active = peak = 0
+    started = []
+
+    class FakeModel:
+        async def generate_content(self, **kwargs):
+            nonlocal active, peak
+            source_id = SOURCE_PATTERN.search(kwargs["contents"][0].text).group(1)
+            active += 1
+            peak = max(peak, active)
+            started.append(source_id)
+            try:
+                await asyncio.sleep(0.02 if source_id == "source-1" else 0.001)
+                return SimpleNamespace(parsed=_analysis("wrong-source" if source_id == "source-2" else source_id))
+            finally:
+                active -= 1
+
+    monkeypatch.setattr(gemini_service.genai, "Client", lambda **_: FakeGeminiClient(FakeModel()))
+    monkeypatch.setattr(gemini_service, "_settings", lambda: ("synthetic", "mock"))
+    result = asyncio.run(gemini_service.analyze_report_files([(b"mock", "image/png")] * 3))
+    assert peak == 2
+    assert started == ["source-1", "source-2", "source-3"]
+    assert [report["source_id"] for report in result["reports"]] == ["source-1", "source-3"]
+    assert result["failed_reports"] == [{"source_id": "source-2", "error_code": "invalid_response"}]
+
+
+def test_concurrent_analyses_share_attempt_limit_and_release_after_cancel(monkeypatch):
+    monkeypatch.setenv("SCANORA_REPORT_CONCURRENCY", "2")
+    monkeypatch.setenv("SCANORA_PROVIDER_CONCURRENCY", "2")
+    monkeypatch.setattr(gemini_service, "_settings", lambda: ("synthetic", "mock"))
+
+    async def invoke():
+        active = peak = 0
+        two_started = asyncio.Event()
+        release = asyncio.Event()
+
+        class FakeModel:
+            async def generate_content(self, **kwargs):
+                nonlocal active, peak
+                active += 1
+                peak = max(peak, active)
+                if active == 2:
+                    two_started.set()
+                source_id = SOURCE_PATTERN.search(kwargs["contents"][0].text).group(1)
+                try:
+                    await release.wait()
+                    return SimpleNamespace(parsed=_analysis(source_id))
+                finally:
+                    active -= 1
+
+        monkeypatch.setattr(gemini_service.genai, "Client", lambda **_: FakeGeminiClient(FakeModel()))
+        files = [(b"synthetic", "image/png")] * 3
+        first = asyncio.create_task(gemini_service.analyze_report_files(files))
+        await asyncio.wait_for(two_started.wait(), 1)
+        second = asyncio.create_task(gemini_service.analyze_report_files(files))
+        await asyncio.sleep(0)
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        release.set()
+        assert len((await asyncio.wait_for(second, 1))["reports"]) == 3
+        assert peak == 2 and active == 0
+
+    asyncio.run(invoke())
+
+
+def test_batch_quota_failure_prevents_the_waiting_report_from_dispatching(monkeypatch):
+    monkeypatch.setenv("SCANORA_REPORT_CONCURRENCY", "2")
+    monkeypatch.setenv("SCANORA_PROVIDER_CONCURRENCY", "1")
+    monkeypatch.setattr(gemini_service, "_settings", lambda: ("synthetic", "mock"))
+    requests = []
+
+    class QuotaError(Exception):
+        code = 429
+
+    class FakeModel:
+        async def generate_content(self, **kwargs):
+            requests.append(kwargs)
+            await asyncio.sleep(0.01)
+            raise QuotaError
+
+    monkeypatch.setattr(gemini_service.genai, "Client", lambda **_: FakeGeminiClient(FakeModel()))
+    with pytest.raises(GeminiServiceError, match="quota"):
+        asyncio.run(gemini_service.analyze_report_files([(b"synthetic", "image/png")] * 3))
+    assert len(requests) == 1
+
+
+@pytest.mark.parametrize(("finish_reason", "expected"), [("MAX_TOKENS", "invalid_response"), ("SAFETY", "policy_blocked")])
+def test_truncated_or_policy_blocked_structured_payload_is_not_published(monkeypatch, finish_reason, expected):
+    requests = []
+
+    class FakeModel:
+        async def generate_content(self, **kwargs):
+            requests.append(kwargs)
+            return SimpleNamespace(parsed=_analysis("source-1"), candidates=[SimpleNamespace(finish_reason=finish_reason)])
+
+    monkeypatch.setattr(gemini_service.genai, "Client", lambda **_: FakeGeminiClient(FakeModel()))
+    monkeypatch.setattr(gemini_service, "_settings", lambda: ("synthetic", "mock"))
+    with pytest.raises(GeminiServiceError, match=expected):
+        asyncio.run(gemini_service.analyze_report_files([(b"synthetic", "image/png")]))
+    assert len(requests) == 1

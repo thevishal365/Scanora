@@ -1,0 +1,28 @@
+# Replace the example hostname and certificate paths before validation.
+server {
+    listen 80;
+    server_name scanora.example.com;
+    return 308 https://scanora.example.com$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name scanora.example.com;
+    ssl_certificate /etc/letsencrypt/live/scanora.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/scanora.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    add_header Strict-Transport-Security "max-age=86400" always;
+    access_log off;
+    error_log /var/log/nginx/scanora-error.log crit;
+
+    if ($host != scanora.example.com) { return 421; }
+
+    location / {
+        client_max_body_size 192k;
+        include /etc/nginx/scanora-proxy.conf;
+    }
+    location = /api/analyze {
+        client_max_body_size 30976k;
+        include /etc/nginx/scanora-proxy.conf;
+    }
+}

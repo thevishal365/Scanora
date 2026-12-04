@@ -1,12 +1,10 @@
 import pytest
-from fastapi.testclient import TestClient
 
 import main as main_module
-from main import RATE_LIMIT_ANALYZE, RATE_LIMIT_CHAT, app
+from tests.helpers import PNG_BYTES, issue_context
+from main import RATE_LIMIT_ANALYZE, RATE_LIMIT_CHAT
 from report_upload import HUMAN_ERRORS
-from services.analysis_token import seal_analysis
 
-PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"png-body"
 
 
 def _analysis():
@@ -23,12 +21,6 @@ def _analysis():
             }
         ],
     }
-
-
-@pytest.fixture()
-def client():
-    with TestClient(app) as test_client:
-        yield test_client
 
 
 @pytest.fixture()
@@ -63,6 +55,7 @@ def test_analyze_rate_limit_returns_429(client, patched_analyze, poll_analysis):
             files=[("files", ("cbc.png", PNG_BYTES, "image/png"))],
         )
         assert poll_analysis(client, response).status_code == 200
+        assert client.post("/api/analyze/delete", json={"task_id": response.json()["task_id"]}).status_code == 204
     assert len(patched_analyze) == limit
 
     throttled = client.post(
@@ -76,8 +69,8 @@ def test_analyze_rate_limit_returns_429(client, patched_analyze, poll_analysis):
     assert len(patched_analyze) == limit
 
 
-def test_chat_rate_limit_returns_429(client, patched_chat):
-    token = seal_analysis(_analysis())
+def test_chat_rate_limit_returns_429(client, patched_chat, monkeypatch, poll_analysis):
+    token = issue_context(client, monkeypatch, poll_analysis, _analysis())
     limit, _window = RATE_LIMIT_CHAT
     for _ in range(limit):
         response = client.post(
@@ -97,15 +90,17 @@ def test_chat_rate_limit_returns_429(client, patched_chat):
 
 
 def test_analyze_and_chat_limits_are_independent(
-    client, patched_analyze, patched_chat, poll_analysis
+    client, patched_analyze, patched_chat, poll_analysis, monkeypatch
 ):
+    token = issue_context(client, monkeypatch, poll_analysis, _analysis())
     analyze_limit, _ = RATE_LIMIT_ANALYZE
-    for _ in range(analyze_limit):
+    for _ in range(analyze_limit - 1):
         response = client.post(
                 "/api/analyze",
                 files=[("files", ("cbc.png", PNG_BYTES, "image/png"))],
             )
         assert poll_analysis(client, response).status_code == 200
+        assert client.post("/api/analyze/delete", json={"task_id": response.json()["task_id"]}).status_code == 204
     assert (
         client.post(
             "/api/analyze",
@@ -115,7 +110,6 @@ def test_analyze_and_chat_limits_are_independent(
     )
 
     # Exhausting the analyze bucket must not affect chat.
-    token = seal_analysis(_analysis())
     response = client.post(
         "/api/chat",
         json={"analysis_id": token, "message": "Hello", "messages": []},

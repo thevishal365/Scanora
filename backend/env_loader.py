@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -8,4 +9,5 @@ ENV_PATH = ROOT_DIR / ".env"
 
 
 def load_scanora_env() -> None:
-    load_dotenv(ENV_PATH, override=False)
+    if os.getenv("SCANORA_ENV", "").strip().lower() not in {"production", "test"}:
+        load_dotenv(ENV_PATH, override=False)

@@ -1,20 +1,15 @@
-export const CHAT_STORAGE_KEY = 'scanora:chat'
-
-export function chatStorageKey(analysisId) {
-  if (analysisId && typeof analysisId === 'string') {
-    return `${CHAT_STORAGE_KEY}:${analysisId}`
-  }
-  return CHAT_STORAGE_KEY
-}
-
-export function clearStoredChat(analysisId) {
-  try {
-    // Legacy un-namespaced key (pre-provenance) plus the bound key.
-    sessionStorage.removeItem(CHAT_STORAGE_KEY)
-    if (analysisId && typeof analysisId === 'string') {
-      sessionStorage.removeItem(chatStorageKey(analysisId))
+export function clearLegacyScanoraStorage() {
+  for (const storageName of ['sessionStorage', 'localStorage']) {
+    try {
+      const storage = window[storageName]
+      for (let index = storage.length - 1; index >= 0; index -= 1) {
+        const key = storage.key(index)
+        if (key === 'scanora:session' || key === 'scanora:chat' || key?.startsWith('scanora:chat:')) {
+          storage.removeItem(key)
+        }
+      }
+    } catch {
+      // Some browsers block storage access entirely.
     }
-  } catch {
-    // Ignore storage errors during reset.
   }
 }

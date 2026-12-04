@@ -13,7 +13,15 @@ function mockFetch() {
     vi.fn(
       (url, opts) =>
         new Promise((resolve, reject) => {
-          pendingRequests.push({ url, opts, resolve, reject })
+          pendingRequests.push({ url, opts, reject, resolve(response) {
+            resolve({ ...response, json: async () => {
+              const data = await response.json()
+              if (!response.ok || data.version) return data
+              const request = JSON.parse(opts.body)
+              return { version: 2, analysis_version: request.analysis_id, generation_id: request.generation_id,
+                kind: 'education', language: 'en', citations: [], ...data }
+            } })
+          } })
           opts?.signal?.addEventListener('abort', () => {
             const err = new Error('The operation was aborted.')
             err.name = 'AbortError'
@@ -48,6 +56,42 @@ afterEach(() => {
 })
 
 describe('chat send concurrency', () => {
+  it('does not append another user message when regenerating an answer', async () => {
+    render(<ReportChat analysisId="a1" />)
+    await sendMessage('Repeatable question')
+    pendingRequests[0].resolve(answerResponse('First answer'))
+    await screen.findByText('First answer')
+    fireEvent.click(screen.getByRole('button', { name: 'Try another answer' }))
+    expect(screen.getAllByText('Repeatable question')).toHaveLength(1)
+    const request = JSON.parse(fetch.mock.calls[1][1].body)
+    expect(request.messages).toEqual([])
+    expect(request.generation_id).not.toBe(JSON.parse(fetch.mock.calls[0][1].body).generation_id)
+    pendingRequests[1].resolve(answerResponse('Updated answer'))
+    await screen.findByText('Updated answer')
+    expect(screen.queryByText('First answer')).toBeNull()
+  })
+
+  it('does not submit Enter during IME composition', () => {
+    render(<ReportChat analysisId="a1" />)
+    const box = screen.getByRole('textbox')
+    fireEvent.change(box, { target: { value: 'रिपोर्ट का मतलब' } })
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('keeps the explicit stop live before retrying', async () => {
+    render(<ReportChat analysisId="a1" sessionToken="fixture-session" />)
+    await sendMessage('Stop with acknowledgement')
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    expect(pendingRequests[1].url).toBe('/api/chat/cancel')
+    expect(screen.getByRole('button', { name: 'Try again' }).disabled).toBe(true)
+    pendingRequests[1].resolve({ ok: true })
+    await screen.findByText('Stopped in Scanora.')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(pendingRequests[1].opts.signal.aborted).toBe(false)
+    expect(pendingRequests[2].url).toBe('/api/chat')
+  })
+
   it('shows the answer on success (existing flow still works)', async () => {
     render(<ReportChat analysisId="a1" />)
     await sendMessage('What is this?')

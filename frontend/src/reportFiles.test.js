@@ -16,6 +16,17 @@ function makeFile(bytes, name, type) {
   return new File([new Uint8Array(bytes)], name, { type })
 }
 
+it('accepts a generic browser MIME but rejects a conflicting declared image MIME', async () => {
+  const generic = makeFile([0xff, 0xd8, 0xff], 'report.jpg', 'application/octet-stream')
+  const mismatch = makeFile([0xff, 0xd8, 0xff], 'mismatch.jpg', 'image/png')
+  const result = await splitReportFiles([generic, mismatch])
+  expect(result.accepted).toEqual([generic])
+  expect(result.errors).toEqual([{
+    file: 'mismatch.jpg',
+    reason: 'The detected file type does not match the file extension.',
+  }])
+})
+
 describe('splitReportFiles', () => {
   it('accepts a valid .jpg', async () => {
     const { accepted, errors } = await splitReportFiles([

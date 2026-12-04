@@ -1,74 +1,36 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import AnalysisResultView from './AnalysisResultView'
-
-function attentionValue(name, value, unit, referenceRange, evaluationStatus = 'above_range') {
-  return {
-    name,
-    value,
-    unit,
-    reference_range: referenceRange,
-    evaluation_status: evaluationStatus,
-  }
-}
-
-const analysis = {
-  overall_summary: 'Summary',
-  reports: [
-    {
-      source_id: 'source-1',
-      source_label: 'a.jpg',
-      report_name: 'CBC',
-      summary: 'Summary',
-      key_findings: [],
-      important_values: [
-        attentionValue('Hemoglobin', '18.1', 'g/dL', '12.0 - 16.0', 'above_range'),
-        attentionValue('HBsAg', 'Reactive', 'Not shown', 'Not shown', 'explicitly_flagged'),
-        // Flagged by the lab marker, but no usable reference range printed.
-        attentionValue('Calcium', '9.5 H', 'mg/dL', 'Not shown', 'explicitly_flagged'),
-      ],
-      simple_explanation: 'Explanation',
-    },
-  ],
-}
-
-beforeEach(() => {
-  sessionStorage.clear()
-  vi.stubGlobal('fetch', vi.fn())
-})
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
-describe('attention findings list', () => {
-  it('renders every attention value as a concise bullet without reference columns', () => {
-    render(
-      <AnalysisResultView
-        analysis={analysis}
-        analysisId="tid"
-        onStartOver={() => {}}
-        onOpenDisclaimer={() => {}}
-      />,
-    )
-
-    const findings = screen.getByRole('list', { name: 'Key findings needing attention' })
-    expect(
-      within(findings).getByText(
-        'Hemoglobin: 18.1 g/dL — Above the provided reference range.',
-      ),
-    ).toBeTruthy()
-    expect(
-      within(findings).getByText('HBsAg: Reactive — Explicitly flagged in the report.'),
-    ).toBeTruthy()
-    expect(
-      within(findings).getByText(
-        'Calcium: 9.5 H mg/dL — Explicitly flagged in the report.',
-      ),
-    ).toBeTruthy()
-    expect(screen.queryByRole('table')).toBeNull()
-    expect(screen.queryByText(/not shown/i)).toBeNull()
+describe('findings presentation', () => {
+  it('shows directional results, qualitative flags and both sides of an original flag disagreement', () => {
+    render(<AnalysisResultView analysis={{ reports: [{
+      source_id: 'source-1',
+      source_label: 'a.jpg',
+      important_values: [
+        {name:'Hemoglobin', value:'18.1', unit:'g/dL', reference_range:'12.0 - 16.0',
+          evaluation_status:'explicitly_flagged', comparison_status:'above_range', report_flag:'L', flag_conflict:true, range_position:1},
+        {name:'HBsAg', value:'Reactive', unit:'Not shown', reference_range:'Not shown', printed_flag:'*',
+          evaluation_status:'explicitly_flagged', comparison_status:'qualitative'},
+        {name:'Calcium', value:'9.5 H', unit:'mg/dL', reference_range:'Not shown',
+          evaluation_status:'explicitly_flagged', comparison_status:'unable_to_evaluate', report_flag:'H', comparison_reason:'reference_missing'},
+      ],
+    }] }} analysisId="analysis-id" />)
+    const list = screen.getByRole('list', { name: 'Measurements from a.jpg' })
+    expect(within(list).getByText('18.1')).toBeTruthy()
+    expect(within(list).getByText('Reactive')).toBeTruthy()
+    expect(within(list).getByText('9.5 H')).toBeTruthy()
+    expect(within(list).getByText(/flag and printed-range comparison disagree/)).toBeTruthy()
+    expect(within(list).getByText('A printed reference range was unavailable.')).toBeTruthy()
+    expect(within(list).getAllByRole('img')).toHaveLength(1)
+    fireEvent.click(within(list).getByRole('button', { name: 'View source for HBsAg' }))
+    const dialog = screen.getByRole('dialog', { name: 'Source report' })
+    expect(within(dialog).getByText('Source page is unavailable.')).toBeTruthy()
+    expect(within(dialog).getByText(/original file is unavailable/)).toBeTruthy()
   })
 })
