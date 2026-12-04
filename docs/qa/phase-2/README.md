@@ -9,7 +9,7 @@ These images show the Phase 1 comparison build and the Phase 2 build at matched 
 | Landing, 768 × 1024 | [Before](before/landing-768.png) | [After](after/landing-768.png) |
 | Landing, 1024 × 768 | [Before](before/landing-1024.png) | [After](after/landing-1024.png) |
 | Landing, 1440 × 900 | [Before](before/landing-1440.png) | [After](after/landing-1440.png) |
-| Empty upload | [Before](before/upload-empty.png) | [After](after/upload-empty.png) |
+| Empty upload | [Before](before/landing-1440.png) | [After](after/landing-1440.png) |
 | One selected file | [Before](before/selected-one.png) | [After](after/selected-one.png) |
 | Multiple selected files | [Before](before/selected-multiple.png) | [After](after/selected-multiple.png) |
 | File validation | [Before](before/validation-error.png) | [After](after/validation-error.png) |

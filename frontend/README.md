@@ -1,5 +1,3 @@
 # Scanora frontend
 
-React + Vite + Tailwind. From this folder, run `npm ci` then `npm run dev`.
-
-See the root README for full setup.
+See the [project setup](../README.md#local-development) for installing and running the frontend with its API. The [architecture guide](../docs/architecture.md#frontend-responsibilities) maps the React modules and test locations.

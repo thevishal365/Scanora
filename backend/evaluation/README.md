@@ -1,4 +1,4 @@
-# Scanora Accuracy Evaluation (Milestone 3, Deterministic Measurement Parsing & Result Evaluation)
+# Scanora evaluation guide
 
 The original runner is an **offline, deterministic evaluation harness** for the values
 Scanora extracts from uploaded reports. It answers one question:
@@ -17,9 +17,9 @@ does not establish that Scanora is clinically accurate.
 - **Synthetic only.** Every report, value, and patient detail is fabricated.
   `source_files[].pages[].visible_lines` exist so reviewers can see what the
   ground truth is based on. No real patient report is needed or uploaded.
-- **The evaluator itself is offline-only.** Production extraction now emits
-  Schema v2 provenance and abstention metadata; this package only reads
-  synthetic fixtures and does not change or call the production pipeline.
+- **The extraction scorer is offline-only.** It scores synthetic fixtures with
+  Schema v2 provenance and abstention metadata. The separately gated live
+  commands are documented below.
 - **Mock scores are not Gemini scores.** The bundled predictions are
   hand-authored fixtures that intentionally contain errors. They exercise the
   scorer; they say nothing about model accuracy. Only a separately authorized
@@ -285,9 +285,9 @@ are **not** a statement about Gemini's production accuracy.
 5. **Literal field comparison.** No unit conversion, synonym mapping, or
    medical terminology normalization is applied. This avoids unverified clinical
    rules but will understate accuracy for equivalent values expressed differently.
-6. **Report count is small and synthetic.** 5 cases / 40 values exercise common
-   lab-report shapes, not the diversity of real documents. Scores are baseline
-   scaffolding, not a benchmark.
+6. **Report count is small and synthetic.** The bundled extraction fixture
+   contains six cases with 53 expected values. It covers several lab-report
+   layouts. Performance on real documents requires separate evaluation.
 7. **Summaries, findings text, and explanations are not scored.** The dataset
    evaluates structured value extraction and attention classification only.
 8. **The Python classifier is a port, not shared code.** Parity is pinned by

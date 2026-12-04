@@ -19,6 +19,17 @@ dist/
 # Evaluation output
 backend/evaluation/results/
 
+# Local test and browser QA output
+.coverage
+.coverage.*
+coverage/
+htmlcov/
+/docs/qa/output/
+
+# Local scratch files and report uploads
+/.tmp/
+/.local-reports/
+
 # Local diagnostics
 *.log
 

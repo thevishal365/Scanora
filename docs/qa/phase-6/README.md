@@ -4,9 +4,11 @@ The release harness serves the compiled build on localhost with the production c
 
 | Engine | Result | Scoped axe audits | Evidence |
 | --- | --- | --- | --- |
-| Chromium | Passed | 12 with zero violations | [320 px chat](chromium/answer-320.png), [PDF citation](chromium/citation-original.png) |
+| Chromium | Passed | 12 with zero violations | [320 px chat](../phase-5/after/answer-320.png), [PDF citation](../phase-5/after/citation-original.png) |
 | Firefox | Passed | 12 with zero violations | [320 px chat](firefox/answer-320.png), [PDF citation](firefox/citation-original.png) |
 | WebKit | Passed | 12 with zero violations | [320 px chat](webkit/answer-320.png), [PDF citation](webkit/citation-original.png) |
+
+The Chromium images share the Phase 5 archive paths because the recorded files were byte-identical.
 
 ## Coverage
 
@@ -17,15 +19,7 @@ The release harness serves the compiled build on localhost with the production c
 
 ## Reproduce the engine checks
 
-Build with `npm ci` and `npm run build` in `frontend`. Use Playwright 1.63.0 and axe-core 4.14.1 in a temporary tool directory. Install the requested Playwright browser binaries. Start a fresh server per engine so the deterministic partial-result fixture starts in the same state.
-
-```sh
-cd backend
-python -m evaluation.qa_server --port 8184 --chat-fixtures --production-policy \
-  --dist ../frontend/dist --fixtures /tmp/scanora-fixtures
-```
-
-From the repository root, set `SCANORA_QA_FIXTURES` to the fixture directory, `SCANORA_QA_PLAYWRIGHT` to the Playwright package directory, `SCANORA_QA_AXE` to the axe script, and `SCANORA_QA_OUTPUT` to a temporary screenshot directory. Set `SCANORA_QA_ENGINE` to `chromium`, `firefox`, or `webkit` and run `node docs/qa/phase-5/run.cjs`. The default URL is `http://127.0.0.1:8184`.
+Follow the [browser QA guide](../README.md) with `SCANORA_QA_ENGINE` set to `chromium`, `firefox`, or `webkit`. Use a fresh fixture server for each engine so the deterministic partial-result fixture starts in the same state.
 
 For the final audit split-origin check, build the Netlify frontend for a loopback HTTPS API origin and serve the compiled files with the generated `_headers`. Run the mock API separately with its own loopback port, `--ssl-certfile` and `--ssl-keyfile` for a local-only certificate, and `SCANORA_ALLOWED_ORIGINS` set to the frontend origin. Set `SCANORA_QA_URL` and `SCANORA_QA_API_URL` to the two loopback origins. `SCANORA_QA_LOCAL_TLS=1` lets the runner accept the fixture certificate.
 

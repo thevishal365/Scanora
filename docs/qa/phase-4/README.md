@@ -16,18 +16,6 @@ The run exercised upload, matching and partial evidence, conflict handling, supp
 
 ## Reproducing the run
 
-Build the frontend and start the mock fixture server in a separate terminal from `backend/`.
-
-```powershell
-npm.cmd --prefix ..\frontend run build
-$env:SCANORA_QA_FIXTURES = Join-Path $env:TEMP 'scanora-phase4-browser'
-python -m evaluation.qa_server --dist ../frontend/dist --fixtures $env:SCANORA_QA_FIXTURES
-```
-
-From the repository root in a second terminal, set `SCANORA_QA_FIXTURES` to that same directory. Set `SCANORA_QA_AXE` to an installed axe-core script and use an installed Playwright Chromium. The optional `SCANORA_QA_PLAYWRIGHT` and `SCANORA_QA_CHROMIUM` variables point to explicit module and executable paths. A fresh fixture server resets provider counts and the first-attempt failure.
-
-```powershell
-node docs/qa/phase-4/run.cjs
-```
+Follow the [browser QA guide](../README.md) for the Phase 4 runner and fixture server on port `8180`. These screenshots are the archived verification captures.
 
 [Phase 4 implementation report](../../phase-4-report.md)

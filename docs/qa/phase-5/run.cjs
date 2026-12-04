@@ -3,6 +3,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const engines = require(process.env.SCANORA_QA_PLAYWRIGHT || 'playwright')
 const engine = process.env.SCANORA_QA_ENGINE || 'chromium'
+assert.ok(['chromium', 'firefox', 'webkit'].includes(engine), 'Choose chromium, firefox, or webkit for QA.')
 
 const base = new URL(process.env.SCANORA_QA_URL || 'http://127.0.0.1:8184').origin
 const apiBase = new URL(process.env.SCANORA_QA_API_URL || base).origin
@@ -14,7 +15,7 @@ for (const origin of [base, apiBase]) {
 }
 const fixtures = process.env.SCANORA_QA_FIXTURES
 const axePath = process.env.SCANORA_QA_AXE
-const out = process.env.SCANORA_QA_OUTPUT || path.join(__dirname, 'after')
+const out = process.env.SCANORA_QA_OUTPUT || path.join(__dirname, '../output', `phase-5-${engine}`)
 const audits = []
 const errors = []
 const widths = [[320, 800], [390, 844], [768, 1024], [1024, 768], [1440, 900]]

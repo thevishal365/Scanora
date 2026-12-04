@@ -25,18 +25,6 @@ Chromium checked source focus restoration, late-answer protection, one question 
 
 ## Reproducing the after run
 
-From `backend/`, build the frontend and start a fresh local fixture server.
-
-```powershell
-npm.cmd --prefix ..\frontend run build
-$env:SCANORA_QA_FIXTURES = Join-Path $env:TEMP 'scanora-phase5-browser'
-python -m evaluation.qa_server --port 8184 --chat-fixtures --dist ../frontend/dist --fixtures $env:SCANORA_QA_FIXTURES
-```
-
-From the repository root in a second terminal, set `SCANORA_QA_FIXTURES` to the same temporary directory and `SCANORA_QA_AXE` to the installed axe-core script. Use an installed Playwright Chromium. The optional `SCANORA_QA_PLAYWRIGHT` and `SCANORA_QA_CHROMIUM` settings accept explicit module and executable paths.
-
-```powershell
-node docs/qa/phase-5/run.cjs
-```
+Follow the [browser QA guide](../README.md) for the current regression runner. These screenshots record the original Phase 5 comparison.
 
 [Phase 5 implementation report](../../phase-5-report.md)

@@ -3,10 +3,13 @@ const fs = require('node:fs')
 const path = require('node:path')
 const { chromium } = require(process.env.SCANORA_QA_PLAYWRIGHT || 'playwright')
 
-const base = process.env.SCANORA_QA_URL || 'http://127.0.0.1:8180'
+const fixtureUrl = new URL(process.env.SCANORA_QA_URL || 'http://127.0.0.1:8180')
+assert.ok(['http:', 'https:'].includes(fixtureUrl.protocol) &&
+  ['localhost', '127.0.0.1', '[::1]'].includes(fixtureUrl.hostname), 'QA only accepts loopback HTTP(S) origins.')
+const base = fixtureUrl.origin
 const fixtures = process.env.SCANORA_QA_FIXTURES
 const axePath = process.env.SCANORA_QA_AXE
-const output = path.join(__dirname, 'screenshots')
+const output = process.env.SCANORA_QA_OUTPUT || path.join(__dirname, '../output/phase-4')
 const errors = []
 const audits = []
 const sizes = [[320, 800], [390, 844], [768, 1024], [1024, 768], [1440, 900]]
@@ -126,14 +129,16 @@ async function main() {
     const outgoingChat = page.waitForRequest((request) => request.url() === base + '/api/chat')
     await page.getByRole('button', { name: 'Send question' }).click()
     assert.equal((await outgoingChat).postDataJSON().measurement_id, 'source-1:2')
-    await page.getByText('Synthetic educational answer.').waitFor()
+    const citedFinding = page.getByRole('list', { name: 'Report sources' })
+      .getByRole('button', { name: 'View source for Analyte B' })
+    await citedFinding.waitFor()
 
     await incomplete.getByRole('button', { name: /Retry report: synthetic-retry.pdf/ }).click()
     await incomplete.getByText('Retrying this report…').waitFor()
-    await page.getByText('Synthetic educational answer.').waitFor()
+    await citedFinding.waitFor()
     await incomplete.waitFor({ state: 'detached' })
     await page.getByText('Report added. Questions now use the updated analysis.').last().waitFor()
-    assert.equal(await page.getByText('Synthetic educational answer.').count(), 0)
+    assert.equal(await citedFinding.count(), 0)
     await page.getByRole('button', { name: 'All results', exact: true }).click()
     await page.getByRole('searchbox', { name: 'Search tests' }).fill('Recovered analyte')
     await page.getByRole('heading', { name: 'Recovered analyte' }).waitFor()

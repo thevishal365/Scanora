@@ -52,10 +52,6 @@ def _percent(value) -> str:
     return "n/a" if value is None else f"{value * 100:.1f}%"
 
 
-def _count(metric) -> str:
-    return "n/a" if metric is None else f"{metric:.3f}"
-
-
 def format_summary(result: dict) -> str:
     metrics = result["metrics"]
     counts = result["counts"]
