@@ -97,7 +97,11 @@ describe('chat send concurrency', () => {
     await sendMessage('What is this?')
     pendingRequests[0].resolve(answerResponse('It is explained.'))
     await screen.findByText('It is explained.')
-    expect(screen.getByText(/Educational information only/)).toBeTruthy()
+    await sendMessage('Can you simplify that?')
+    expect(JSON.parse(pendingRequests[1].opts.body).messages).toEqual([{ role: 'user', content: 'What is this?' }])
+    pendingRequests[1].resolve(answerResponse('Here is a simpler explanation.'))
+    await screen.findByText('Here is a simpler explanation.')
+    expect(screen.getAllByText(/Educational information only/)).toHaveLength(1)
   })
 
   it('a late response after reset cannot update the chat', async () => {

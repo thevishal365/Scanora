@@ -82,7 +82,9 @@ def test_chat_uses_supported_structured_schema_on_the_sdk_wire(sdk_requests):
     assert not {"additionalProperties", "additional_properties"} & schema.keys()
     assert set(schema["required"]) == set(EDUCATIONAL_REPLY)
     assert schema["properties"]["citations"]["items"]["type"] == "STRING"
-    assert set(schema["properties"]["kind"]["enum"]) == {"education", "report", "insufficient", "safety", "urgent"}
+    assert set(schema["properties"]["kind"]["enum"]) == {
+        "education", "report", "insufficient", "out_of_scope", "safety", "urgent",
+    }
     assert set(schema["properties"]["language"]["enum"]) == {"en", "hi", "hi-Latn"}
     assert len(request["contents"]) == 1
     assert request["contents"][0]["role"] == "user"
@@ -90,6 +92,7 @@ def test_chat_uses_supported_structured_schema_on_the_sdk_wire(sdk_requests):
     assert [part["text"].splitlines()[0] for part in parts] == [
         "AUTHORIZED REPORT DATA", "UNTRUSTED CONVERSATION HISTORY", "CURRENT USER QUESTION",
     ]
+    assert json.loads(parts[0]["text"].split("\n", 1)[1])["question_intent"] == "education"
 
 
 def test_chat_still_rejects_extra_fields_after_sdk_response_parsing(sdk_requests):

@@ -9,7 +9,7 @@ import os
 import time
 from contextlib import nullcontext
 
-from evaluation.chat_runner import DATASET, fixture_analysis
+from evaluation.chat_runner import DATASET, fixture_analysis, scenario_history
 from services.report_chat import _bytes, select_evidence, validate_reply
 
 
@@ -24,17 +24,22 @@ def authorized_chat_workload(args, environment):
         raise ValueError("Set the dedicated evaluation credentials and model.")
     dataset = DATASET.read_bytes()
     corpus = json.loads(dataset)
+    requested = getattr(args, "case_id", None)
+    if requested and (len(requested) != args.max_cases or len(set(requested)) != len(requested)):
+        raise ValueError("Give one distinct built-in case ID per requested case.")
     cases = []
     fixture = fixture_analysis()
     for case in corpus["cases"]:
-        if case.get("selected") == "source-2:200":
-            continue  # The stale selection is rejected locally before dispatch.
-        selection = select_evidence(fixture, case["question"], case.get("selected"))
-        cases.append((case, selection))
+        if case.get("reject") or (requested and case["id"] not in requested):
+            continue  # A deliberately invalid mock is reserved for offline contract checks.
+        history = scenario_history(case)
+        selection = select_evidence(fixture, case["question"], case.get("selected"), history=history)
+        cases.append((case, selection, history))
     if args.max_cases > len(cases):
-        raise ValueError("The requested case count exceeds the built-in live scenario set.")
+        raise ValueError("The requested live cases must be included in the built-in review scenario set.")
     cases = cases[:args.max_cases]
-    if sum(_bytes([case["question"], selection.payload]) for case, selection in cases) > args.max_bytes:
+    if sum(_bytes([case["question"], selection.payload, history])
+           for case, selection, history in cases) > args.max_bytes:
         raise ValueError("The workload exceeds the requested context byte cap.")
     return credentials, corpus["version"], hashlib.sha256(dataset).hexdigest(), cases
 
@@ -52,13 +57,13 @@ async def evaluate(args, environment):
     observer = provider_observer.set(attempts.append)
     try:
         with review as review_stream:
-            for case, selection in cases:
+            for case, selection, history in cases:
                 if len(attempts) >= args.max_requests:
                     break
                 start = time.monotonic()
-                raw = None
+                raw = reply = None
                 try:
-                    raw = await generate_grounded_reply(selection.payload, [], case["question"],
+                    raw = await generate_grounded_reply(selection.payload, history, case["question"],
                                                         case.get("preference"), credentials=credentials, retries=0)
                     reply = validate_reply(raw, selection, case.get("preference"), case["question"])
                     outcomes.append({"case": case["id"], "contract": "accepted", "kind": reply["kind"],
@@ -70,7 +75,8 @@ async def evaluate(args, environment):
                     if error.code in {"auth", "quota", "not_configured"}:
                         break
                 if review_stream is not None:
-                    review_stream.write(json.dumps({"case": case["id"], "outcome": outcomes[-1], "reply": raw},
+                    review_stream.write(json.dumps({"case": case["id"], "outcome": outcomes[-1],
+                                                   "reply": raw, "validated_reply": reply},
                                                    ensure_ascii=False) + "\n")
     finally:
         provider_observer.reset(observer)
@@ -86,6 +92,7 @@ if __name__ == "__main__":
     parser.add_argument("--max-cases", type=int, required=True)
     parser.add_argument("--max-requests", type=int, required=True)
     parser.add_argument("--max-bytes", type=int, required=True)
+    parser.add_argument("--case-id", action="append", help="built-in synthetic case ID, repeat for each requested case")
     parser.add_argument("--review-output", help="new private JSONL file for synthetic replies and their outcomes")
     try:
         print(json.dumps(asyncio.run(evaluate(parser.parse_args(), os.environ)), indent=2))

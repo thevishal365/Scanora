@@ -158,6 +158,7 @@ async function run() {
         await page.getByRole('button', { name: 'Copy answer' }).click()
         await page.getByText('Answer copied.').waitFor()
         assert.match(await page.evaluate(() => window.copiedSyntheticAnswer), /Analyte B.*19\.50/s)
+        assert.match(await page.evaluate(() => window.copiedSyntheticAnswer), /Educational information only/)
         assert.doesNotMatch(await page.evaluate(() => window.copiedSyntheticAnswer), /source-1|analysis_version/)
         await page.getByRole('button', { name: 'Try another answer' }).click()
         await page.getByRole('button', { name: 'Try another answer' }).waitFor()
@@ -198,6 +199,14 @@ async function run() {
     await mobile.getByRole('button', { name: 'Try again' }).click()
     await mobile.getByText('Synthetic educational answer.').waitFor()
     assert.equal(await mobile.getByText('Retry scenario', { exact: true }).count(), 1)
+
+    await submit(mobile, 'What is PCV?')
+    await mobile.getByText('PCV stands for packed cell volume, also called hematocrit.').waitFor()
+    assert.equal(await mobile.getByRole('list', { name: 'Report sources' }).count(), 0)
+    await submit(mobile, 'What is my PCV value?')
+    await mobile.getByText(/Extracted PCV result: 41\.00 %/).waitFor()
+    await mobile.getByRole('list', { name: 'Report sources' }).getByRole('button', { name: 'View source for PCV' }).waitFor()
+    assert.equal(await mobile.getByText(/ninety-nine/).count(), 0)
 
     await mobile.getByLabel('Reply language').selectOption('hi')
     await submit(mobile, 'संदर्भ अंतराल का क्या मतलब है?')

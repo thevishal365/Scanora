@@ -177,6 +177,19 @@ def test_live_chat_review_saves_mock_reply_only_to_requested_file(monkeypatch, t
         asyncio.run(evaluate(args, environment))
 
 
+def test_live_chat_can_prepare_a_named_definition_without_provider_dispatch():
+    args = SimpleNamespace(authorized=True, max_cases=1, max_requests=1, max_bytes=8192,
+                           case_id=["pcv-definition"])
+    environment = {"SCANORA_ENABLE_LIVE_EVALUATION": "1", "SCANORA_EVAL_GEMINI_API_KEY": "test-key",
+                   "SCANORA_EVAL_GEMINI_MODEL": "test-model"}
+    _, _, _, [(case, selection, history)] = authorized_chat_workload(args, environment)
+    assert case["id"] == "pcv-definition"
+    assert selection.payload["measurements"] == history == []
+    args.case_id = ["generic-definition-fallback"]
+    with pytest.raises(ValueError, match="built-in review scenario set"):
+        authorized_chat_workload(args, environment)
+
+
 def test_shutdown_revokes_sessions_and_waits_for_upload_cleanup():
     async def run():
         state = SessionState(Settings())

@@ -1,3 +1,5 @@
+export const CHAT_SAFETY_NOTE = 'Educational information only. Discuss medical decisions with a qualified healthcare professional.'
+
 export function measurementReference(finding) {
   if (!/^source-[1-9]\d*$/.test(finding?.sourceId) || !Number.isSafeInteger(finding?.ordinal)) return null
   return finding.sourceId + ':' + finding.ordinal
@@ -16,6 +18,6 @@ export function readChatReply(data, analysisId, generationId, resolveCitation) {
 export function historyBefore(messages, userId) {
   const index = messages.findIndex((message) => message.id === userId)
   return (index === -1 ? messages : messages.slice(0, index))
-    .filter((item) => item.state === 'completed')
+    .filter((item) => item.state === 'completed' && item.role === 'user')
     .slice(-8).map((item) => ({ role: item.role, content: item.text.slice(0, 1600) }))
 }

@@ -611,7 +611,7 @@ async def chat(payload: ChatRequest, request: Request):
     ]
     if structured:
         try:
-            evidence = select_evidence(task.analysis, message, payload.measurement_id)
+            evidence = select_evidence(task.analysis, message, payload.measurement_id, history=history)
         except ValueError:
             raise HTTPException(400, "This measurement is no longer available in the current analysis.") from None
         work = generate_grounded_reply(evidence.payload, history, message, payload.language)

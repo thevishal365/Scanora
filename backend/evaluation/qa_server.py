@@ -25,7 +25,7 @@ def build_fixtures(directory):
     native, _ = make_document("native", (
         ("SYNTHETIC PANEL", "Analyte A | 13.00 | g/dL | 12 - 16 |",
          "Analyte B | 9.00 | g/dL | 12 - 16 | L",
-         "Synthetic screen | Trace | | |"),
+         "Synthetic screen | Trace | | |", "PCV | 41.00 | % | 36 - 46 |"),
         ("SECOND SYNTHETIC PAGE", "Analyte C | 8.00 | g/dL | 12 - 16 |"),
     ))
     retry, _ = make_document("native", (("RETRY FIXTURE", "Recovered analyte | 14.00 | g/dL | 12 - 16 |"),))
@@ -69,6 +69,14 @@ def app_with_fake_sdk(dist, chat_fixtures=False, production_policy=False, browse
                         return SimpleNamespace(text="invalid response")
                 await asyncio.sleep(0.32)
                 selected = context["selected_measurement"]
+                if question == "What is PCV?":
+                    assert context["question_intent"] == "education" and not context["measurements"]
+                    return SimpleNamespace(parsed={"answer": "PCV stands for packed cell volume, also called hematocrit.",
+                                                   "kind": "education", "language": "en", "citations": []})
+                if question == "What is my PCV value?":
+                    row = next(item for item in context["measurements"] if item["name"] == "PCV")
+                    return SimpleNamespace(parsed={"answer": "The result was ninety-nine.", "kind": "report",
+                                                   "language": "en", "citations": [row["measurement"]]})
                 if selected:
                     row = next(item for item in context["measurements"] if item["measurement"] == selected)
                     if row["verification"]["status"] == "source_conflict":
@@ -91,7 +99,8 @@ def app_with_fake_sdk(dist, chat_fixtures=False, production_policy=False, browse
                               + "\n".join(["- Ask how the printed interval applies and compare your original."] * 16)
                               + "\n\n> If information is missing, ask the laboratory for clarification.")
                 if "Which reports" in question:
-                    answer = "Only successfully processed reports are in this conversation."
+                    return SimpleNamespace(parsed={"answer": "Only successfully processed reports are in this conversation.",
+                                                   "kind": "insufficient", "language": "en", "citations": []})
                 return SimpleNamespace(parsed={"answer": answer, "kind": "education", "language": "en", "citations": []})
             data = contents[1].inline_data.data
             source_id = re.search(r'source_id "(source-\d+)"', contents[0].text)[1]
@@ -113,6 +122,7 @@ def app_with_fake_sdk(dist, chat_fixtures=False, production_policy=False, browse
                     measurement("Analyte B", "19.50", flag="L"),
                     measurement("Synthetic screen", "Trace", unit="Not shown", reference="Not shown"),
                     measurement("Analyte C", "8.00", page=None),
+                    measurement("PCV", "41.00", unit="%", reference="36 - 46"),
                 ]
             else:
                 counters["image"] += 1

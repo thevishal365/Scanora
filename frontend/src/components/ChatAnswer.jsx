@@ -1,4 +1,5 @@
 import { lazy, Suspense, useRef, useState } from 'react'
+import { CHAT_SAFETY_NOTE } from '../chatConversation'
 import { STATUS_LABELS, VERIFICATION_LABELS } from '../resultsModel'
 
 const ChatMarkdown = lazy(() => import('./ChatMarkdown').catch(() => ({
@@ -27,7 +28,7 @@ export default function ChatAnswer({ reply, resolveCitation, onOpenCitation, onR
         row.reason, row.flag && 'Original report flag ' + row.flag,
         row.conflict && 'The original report flag and range comparison disagree.',
       ].filter(Boolean).join(' · '))
-      await navigator.clipboard.writeText([body, ...sources].join('\n\n').trim())
+      await navigator.clipboard.writeText([body, ...sources, CHAT_SAFETY_NOTE].join('\n\n').trim())
       setCopyStatus('Answer copied.')
     } catch {
       setCopyStatus('Could not copy the answer.')
@@ -43,13 +44,12 @@ export default function ChatAnswer({ reply, resolveCitation, onOpenCitation, onR
             <ChatMarkdown>{reply.answer}</ChatMarkdown>
           </Suspense>
         </div>
-        {reply.coverage?.unprocessed_reports > 0 && (
+        {['report', 'insufficient'].includes(reply.kind) && reply.coverage?.unprocessed_reports > 0 && (
           <p className="scanora-chat-note">This analysis is incomplete. {reply.coverage.unprocessed_reports} uploaded {reply.coverage.unprocessed_reports === 1 ? 'report was' : 'reports were'} unavailable.</p>
         )}
         {reply.kind === 'report' && reply.coverage?.omitted_measurements > 0 && (
           <p className="scanora-chat-note">This answer used a selection of the extracted measurements.</p>
         )}
-        <p className="scanora-chat-note">Educational information only. Discuss medical decisions with a qualified healthcare professional.</p>
       </div>
       {cited.length > 0 && (
         <ul className="scanora-chat-citations" aria-label="Report sources">

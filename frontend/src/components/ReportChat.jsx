@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CHAT_EXPIRED_DETAIL, messageFromResponse } from '../errors'
 import { sessionFetch } from '../api'
 import { createRunScope } from '../runScope'
-import { historyBefore, measurementReference, readChatReply } from '../chatConversation'
+import { CHAT_SAFETY_NOTE, historyBefore, measurementReference, readChatReply } from '../chatConversation'
 import ChatAnswer from './ChatAnswer'
 import {
   buildFindingQuestion,
@@ -306,6 +306,7 @@ function ReportChat({
         <p className="scanora-supporting-copy max-w-2xl text-scanora-muted">
           Ask about a result, printed reference range or medical term.
         </p>
+        <p className="scanora-chat-note">{CHAT_SAFETY_NOTE}</p>
         {analysisId && !isExpired && Number.isInteger(reportCount) && (
           <p className="scanora-chat-note">
             {reportCount} analyzed {reportCount === 1 ? 'report' : 'reports'} in this conversation{hasIncompleteReports && ' · Analysis incomplete'}
