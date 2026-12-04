@@ -2,6 +2,14 @@ export const MAX_FILE_BYTES = 10 * 1024 * 1024
 export const MAX_FILES = 10
 export const MAX_TOTAL_BYTES = 30 * 1024 * 1024
 export const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.pdf']
+export const ACCEPTED_REPORTS = '.jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf'
+
+const MIME_BY_EXTENSION = {
+  '.jpg': ['image/jpeg', 'image/jpg'],
+  '.jpeg': ['image/jpeg', 'image/jpg'],
+  '.png': ['image/png'],
+  '.pdf': ['application/pdf'],
+}
 
 const JPEG_MAGIC = [0xff, 0xd8, 0xff]
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
@@ -25,13 +33,13 @@ function fileExtension(name) {
   return name.slice(dot).toLowerCase()
 }
 
-function isAllowedType(type) {
-  return (
-    type === '' ||
-    type === 'image/jpeg' ||
-    type === 'image/png' ||
-    type === 'application/pdf'
-  )
+export function reportFileType(name) {
+  const extension = fileExtension(name)
+  return extension === '.jpg' ? 'JPEG' : extension.slice(1).toUpperCase()
+}
+
+function mimeMatches(extension, type) {
+  return !type || type === 'application/octet-stream' || MIME_BY_EXTENSION[extension].includes(type)
 }
 
 function rejectionReason(file) {
@@ -48,9 +56,6 @@ function rejectionReason(file) {
   }
   if (file.size > MAX_FILE_BYTES) {
     return 'This file is too large. Each file must be 10 MB or smaller.'
-  }
-  if (!isAllowedType(file.type)) {
-    return 'The detected file type does not match a supported format.'
   }
   return 'This file could not be added.'
 }
@@ -113,8 +118,8 @@ export async function splitReportFiles(
       continue
     }
 
-    if (!isAllowedType(file.type)) {
-      errors.push({ file: file.name, reason: rejectionReason(file) })
+    if (!mimeMatches(extension, file.type)) {
+      errors.push({ file: file.name, reason: 'The detected file type does not match the file extension.' })
       continue
     }
 

@@ -1,9 +1,9 @@
 import asyncio
-from types import SimpleNamespace
 
 import pytest
 
 from services import gemini_service
+from tests.helpers import FakeGeminiClient
 from services.analysis_schema import GeminiServiceError
 
 
@@ -29,7 +29,7 @@ def test_provider_errors_keep_distinct_error_codes(
 ):
     error = ProviderError(code, status, message)
 
-    mapped = gemini_service._humanize_genai_error(error, "test-api-key")
+    mapped = gemini_service._humanize_genai_error(error)
 
     assert mapped.code == expected
     assert gemini_service._is_transient_error(error) is (expected == "unavailable")
@@ -48,9 +48,7 @@ def test_transient_provider_error_makes_at_most_four_requests_with_backoff(
             calls.append(kwargs)
             raise error
 
-    fake_client = SimpleNamespace(
-        aio=SimpleNamespace(models=FakeModel()),
-    )
+    fake_client = FakeGeminiClient(FakeModel())
     monkeypatch.setattr(gemini_service.genai, "Client", lambda **kwargs: fake_client)
     monkeypatch.setattr(
         gemini_service,

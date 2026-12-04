@@ -2,28 +2,30 @@
 
 > A minimal AI-powered tool for understanding medical report images.
 
-Scanora lets users upload one or multiple medical report images and uses Google Gemini to analyze them. The frontend surfaces attention-worthy findings using the existing report-value and reference-range logic, while chat explains the report and answers general educational questions.
+Scanora uses Google Gemini to extract measurements from medical report images and PDFs. The results workspace groups measurements by report, shows what the printed reference ranges indicate, and gives you access to the source document and educational chat.
 
 ## Features
 
 - Multiple medical report file uploads (up to 10 files and 30 MB total, 10 MB per file)
 - JPG, JPEG, PNG, and PDF support
 - Direct Gemini analysis of uploaded images and PDFs
-- Compact analysis status with a Stop action; progress is not presented as a fabricated percentage
-- An "Analysis Complete" view with concise bullets for findings needing attention and a neutral no-findings message
-- Explicit disclosure when some values cannot be evaluated; no-findings copy is scoped to evaluable values
-- Normal results, patient-name metadata, report summaries, and reference-range tables are omitted from the primary results view
-- Frontend attention classification based on available reference ranges and explicit report flags
+- Analysis workspace with upload and server status, report count, and a labeled Stop analysis action
+- A report overview, source-grouped findings, and searchable and filterable access to all extracted measurements
+- Deterministic printed-range comparison with separate original report flags, disagreements, and reasons for unevaluated measurements
+- Source evidence and browser-local PDF and image previews while the current analysis is open
+- Independent native PDF text checks for supported layouts, with explicit partial matches, conflicts, and unavailable states
+- Bounded parallel extraction, per-report progress, partial results, and retry of an individual failed report
 - Report chat for explaining findings and answering general educational medical questions
+- Authorized report citations, verification-aware evidence, and English, Hindi and Hinglish replies
 - Clear distinction between report-supported facts, general education, and possible explanations not confirmed for the user
 - Concise medical safety reminder with every assistant answer
 - Responsive desktop, tablet, and mobile layouts with fluid container widths, adaptive spacing, and clamped typography
-- Teal clinical styling with a 16px-padded, vertically centered header
-- Landing-only "Session only" badge and attribution; completed results retain a Medical Disclaimer control, while active sessions show "New Scan" without the landing footer
-- Busy composer keeps its attachment icon visible, retains readable placeholder styling, and provides an active Stop control
+- Calm Clinical Editorial styling with a sage canvas, clear labels, and responsive page gutters
+- Session disclosure before upload and a Medical Disclaimer control on the landing and results views
+- Selected report thumbnails, PDF markers, file sizes, and keyboard-accessible removal
 - Clear, actionable error messages
 - Session-only report and chat context
-- Start-over reset flow with session recovery through sessionStorage
+- Explicit Clear Session action and confirmation before replacing a completed analysis
 - No login or signup required
 - No database or patient history
 - No permanent report storage
@@ -39,13 +41,11 @@ FastAPI backend
         ↓
 Google Gemini structured analysis
         ↓
-Frontend attention classification (`needsAttention.js`)
+Backend comparison to extracted printed reference ranges
         ↓
-Attention-worthy findings
+Report overview, findings, all results and original documents
         ↓
-Scanora result screen
-        ↓
-Attention findings and report chat
+Finding-specific draft or general report chat
         ↓
 Report explanations and general medical education
 ```
@@ -72,19 +72,17 @@ Report explanations and general medical education
 | State | UI |
 | --- | --- |
 | `IDLE` | Upload landing and file selection |
-| `ANALYZING` | Compact progress status, submitted file list, and Stop control |
-| `SUCCESS` | Completed attention findings and report chat |
+| `ANALYZING` | In-place progress workspace, report count, submitted names, and Stop analysis |
+| `SUCCESS` | Report results, source documents and report chat |
 | `ERROR` | Upload landing with an actionable error message |
 
 The reducer accepts explicit `START_ANALYSIS`, `FINISH_ANALYSIS`, `STOP_ANALYSIS`, `ANALYSIS_FAILED`, `FILES_CHANGED`, and `RESET_SCAN` events and ignores invalid lifecycle transitions. `runScope.js` pairs analysis and chat requests with abort signals and generation checks so cancelled or stale responses cannot overwrite current UI state. File-selection changes are blocked while analysis is running.
 
-The successful analysis and chat history are session-scoped in `sessionStorage`. The privacy badge and attribution are landing-only. A Medical Disclaimer control appears on the landing and completed results views; active sessions retain the Scanora brand and `New Scan` action without the landing footer. During analysis, the composer keeps its attachment affordance visible but disabled, preserves readable input styling, and leaves Stop available.
+React keeps the bearer, analysis and chat in memory. Reloading the page starts a fresh browser view. Adding files after an analysis stages them for the next run while keeping the current results and chat available. Replacing a result or clearing the session asks for confirmation. Stop sends an authorized cancellation request and abandons the local run.
 
 ## Responsive Design and Input
 
-The interface adapts across desktop, tablet, and mobile viewport sizes. Flexible max-width containers keep the header, upload card, results thread, and composer readable; hero and results headings use fluid `clamp()` sizing. Desktop layouts use 24px page gutters, while the mobile breakpoint (`767px` and below) reduces them to 16px and adjusts the brand, controls, upload card, and composer spacing.
-
-On narrow screens, the composer stays within the viewport and accounts for the device safe area. The report thread scrolls independently above it. The landing view can scroll on mobile and on short-height screens rather than clipping its content. Header actions and composer controls remain in compact horizontal rows and adjust their spacing and sizing for smaller viewports.
+The workspace stacks beneath the introduction on mobile and tablet, then shares a two-column frame at 1024 CSS pixels. Page gutters grow from 16 to 24 to 32 px. The upload and results pages use normal document scrolling. The chat composer is sticky within the report conversation and accounts for device safe-area insets. See [DESIGN.md](DESIGN.md) for the complete layout and token reference.
 
 File selection supports drag-and-drop on devices that provide it and a browse-from-device control for click or touch input, so drag-and-drop is never the only upload path. The file picker and composer controls also retain keyboard focus styling.
 
@@ -97,7 +95,7 @@ Scanora/
 │   ├── services/
 │   │   ├── gemini_service.py
 │   │   ├── analysis_schema.py
-│   │   └── analysis_token.py
+│   │   └── session_state.py
 │   ├── main.py
 │   ├── report_upload.py
 │   ├── requirements.txt
@@ -144,97 +142,72 @@ The backend handles file uploads, Gemini analysis, report-specific chat, validat
 - `main.py`
   Provides the FastAPI API endpoints.
 
-### API Endpoints
+### API endpoints
 
-```text
-POST /api/analyze
-GET  /api/analyze/status/{task_id}
-POST /api/chat
-GET  /api/health
-```
+| Method and path | Purpose |
+| --- | --- |
+| `POST /api/session` | Create an anonymous session and return the opaque bearer and configured TTLs. |
+| `DELETE /api/session` | Revoke the bearer and delete its tasks and report contexts. |
+| `POST /api/analyze/reserve` | Reserve a queued task before starting the upload. |
+| `POST /api/analyze` | Upload report files using multipart. An optional `X-Scanora-Task` header refers to the reserved task. Returns `202` with the task ID and initial queued status. |
+| `POST /api/analyze/status` | Look up `{"task_id":"?"}` and return status, result or a user-safe error. |
+| `POST /api/analyze/cancel` | Cancel the queued or processing task in `{"task_id":"?"}`. Completed tasks retain their result. |
+| `POST /api/analyze/delete` | Delete the task in `{"task_id":"?"}` and revoke its chat context. |
+| `POST /api/chat` | Submit an opaque `analysis_id`, question and recent history. Version 2 adds a generation identifier, optional measurement selection and language preference, and returns a validated reply with source references. |
+| `POST /api/chat/cancel` | Stop a generation using its owned `analysis_id` and `generation_id`. |
+| `GET /api/privacy` | Read the configured application retention periods. |
+| `GET /api/health` | Check that the backend is running. |
+| `GET /api/ready` | Check whether the running instance is configured for provider dispatch. |
 
-### Analyze Reports
+Analysis, chat and deletion calls require `Authorization: Bearer <session_token>`. Unrecognized or expired sessions return `401`. Task and context lookups return `404` for missing or foreign identifiers. The old URL-based task status endpoint has been retired. Responses use `Cache-Control: no-store`.
 
-`POST /api/analyze` validates and reads the uploaded files, then returns HTTP `202` with a `task_id` and `status: "processing"`. Poll `GET /api/analyze/status/{task_id}` until the task reports `completed` or `failed`. A completed response contains the analysis and signed chat identity; a failed response includes a user-safe error message and `error_status`.
-
-Accepts one or multiple JPG/JPEG/PNG/PDF files (up to 10 MB each, up to 10 files and 30 MB total per request). Gemini analysis runs after the upload request returns, avoiding a long-lived upload HTTP request.
+Scanora accepts up to 10 JPG/JPEG, single-frame PNG and PDF files, with 10 MiB per file and 30 MiB combined. Images are limited to 20 megapixels and 12,000 pixels per side. PDFs must be structurally valid, unencrypted and no longer than 100 pages. The API validates format and MIME type before submitting a report to Gemini. Scans and images can still be analyzed when independent native PDF text verification is unavailable.
 
 Gemini returns a structured analysis of information in the uploaded report. Each extracted value uses Schema v2: the original printed name, value, unit, and reference range are preserved, plus optional `page` (one-based), `extraction_status` (`clear`, `unreadable`, or `missing`), `printed_flag` (for example `H`, `L`, `HH`, `LL`, `*`, `↑`, `↓`), and `evidence_text` (a short exact quote supporting the value). Values are never normalized, converted, or inferred; the top-level `warnings` list calls out unreadable or missing values, dropped malformed entries, and missing page attribution.
 
 Each uploaded file is sent to Gemini and validated on its own, with exactly one expected source ID, then the per-file reports are combined in upload order. This prevents values from one report being attached to another report.
 
-The backend returns the structured report analysis and preserves each report's source identity. The frontend's `needsAttention.js` logic classifies values using the available reference range or explicit report flags. The main results view shows only concise bullets for attention-worthy values, including their reported value and whether they are above/below a usable range or explicitly flagged. Normal values and unable-to-evaluate values are not listed in this view; report summaries, patient-name metadata, and reference-range tables are not rendered.
+The backend validates each report's source identity and compares extracted measurements with usable printed reference ranges. The results workspace shows flagged and out-of-range findings, and All results includes within-range, qualitative and unevaluated measurements. Report flags and comparison disagreements are displayed separately. Source documents opens originals from the current browser session. Page references and excerpts come from model extraction and can be checked against the original.
 
-Analysis tasks are retained in process memory for 30 minutes, with up to four active tasks and 128 task records. Gemini analysis results are cached in process memory for one hour, up to 128 entries, keyed per file by the model, prompts, file content, MIME type, and source ID. Cache entries and task results are transient and contain report-derived data.
+Tasks move from queued to processing, then completed, failed, cancelled or expired. Unused sessions and reservations expire after 60 seconds. Uploads have a 90-second deadline. The Gemini analysis worker has a separate execution deadline, 15 minutes by default. Results and report context are available for up to 30 minutes after completion, within the session's one-hour lifetime by default. Non-result terminal states remain available for up to 60 seconds to support status and cancellation retries. A background sweep releases expired records.
 
-The task store, task workers, rate limits, and analysis cache are process-local. A restart loses active tasks and cache entries; multiple workers or replicas do not share status or cache state. This is suitable for a single-process deployment, not a durable or horizontally scalable job system. Use a shared queue/cache and gateway-level rate limiting before scaling out.
-
-Expensive endpoints are rate-limited per client IP (10 analysis submissions and 30 chat messages per 60 seconds); excess requests receive HTTP 429.
-
-Transient Gemini errors are retried at most three times, so a single analysis or chat action makes at most four Gemini requests. Provider HTTP 503 / `UNAVAILABLE` errors are reported as temporary service unavailability. Quota/rate-limit, authentication, malformed-request, and invalid-model-response errors have distinct handling.
+The backend bounds report data, uploads and provider work. By default it accepts up to four uploads and four active analysis workers, with up to 128 task records, 12 task records per session, 512 sessions and eight concurrent chat workers. Analysis, reservation, session creation and chat are rate-limited by client IP. Gemini transport retries are bounded and cooperate with local task cancellation. An already submitted provider request may continue after Stop.
 
 ### Report Chat
 
 `POST /api/chat`
 
-Provides a chat experience about the current uploaded report context and general educational medical information. "Ask about this" includes the finding's name, value, unit, and available reference range in the composer; contextual suggestions do the same. Neither the prefilled question nor a suggested question is sent automatically.
+Ask Scanora uses the current analysis. Explain this finding opens an editable draft with a visible measurement selection. Sending resolves that selection against the owned analysis. Replies can cite stored measurements and open the original source. Suggestions and drafts require an explicit send.
 
 Chat distinguishes facts supported by the uploaded report from general education and possible explanations that are not confirmed for the user. It must not diagnose, determine a cause with certainty, prescribe treatment, or present possibilities as confirmed facts. Every assistant answer is accompanied by a concise medical safety reminder.
 
-Chat requests carry a short-lived server-signed analysis identity instead of client-supplied report data.
+Chat uses the server-owned analysis referenced by an opaque, session-scoped ID. It sends only the current question and recent conversation history back for each reply. Upload content and extracted text are treated as untrusted data in the model instructions, and the Gemini tools are disabled.
 
-The existing report provenance, signed analysis identity, chat request, and session-storage architecture remain in place. Chat is session-only and is not stored permanently.
+## Configuration and deployment
 
-## Configuration
+Copy `.env.example` to `.env` at the repository root for local backend configuration. For separately approved live processing, set `SCANORA_PROVIDER_ENABLED=1`, `GEMINI_API_KEY`, and `GEMINI_MODEL`. The model must support structured responses and native image/PDF inputs. Offline tests use fixtures and need no credentials. Keep `.env` out of source control and keep provider credentials out of the frontend build.
 
-The backend uses environment variables for Gemini configuration.
+The Netlify frontend calls the Render API over HTTPS. Set `VITE_API_BASE_URL` in Netlify to the exact Render API origin. Set `SCANORA_ENV=production` and list exact HTTPS frontend origins in Render’s `SCANORA_ALLOWED_ORIGINS`. Use `python -m serve_production --render` from `backend` on the Native Python runtime. The local Vite proxy and optional same-host build use an unset `VITE_API_BASE_URL`. Session TTL, results TTL, execution deadline, and cleanup interval are configurable through the variables in `.env.example`.
 
-Required variables:
+See the [Netlify and Render deployment guide](docs/deployment/netlify-render.md), [final audit report](docs/final-audit-report.md), and [release checklist](docs/github-release-checklist.md). Production starts with provider dispatch disabled. Processing real reports requires an approved provider configuration and completion of the [release gates](docs/production-readiness.md).
 
-```text
-GEMINI_API_KEY
-GEMINI_MODEL
-```
+Run one Uvicorn worker and one backend replica. A process restart invalidates all sessions and outstanding task/context IDs. In-process rate limits are shared only within that process. Where the API is behind a proxy, configure trusted forwarded addresses narrowly so IP limits use the intended client address. Set ingress request body, connection, rate and timeout limits. Disable raw access logs or configure your ingress to exclude query strings, request bodies and credentials. Use Scanora's correlation ID, status and duration logs for application diagnostics.
 
-Example:
-
-```env
-GEMINI_API_KEY=your_api_key_here
-GEMINI_MODEL=your_model_name
-```
-
-Optional variables:
-
-```text
-SCANORA_SESSION_SECRET
-VITE_API_BASE_URL
-```
-
-`SCANORA_SESSION_SECRET` signs short-lived chat identities. It falls back to a key derived from `GEMINI_API_KEY` when unset, but set it explicitly in production, especially with multiple backend workers. `VITE_API_BASE_URL` sets the FastAPI backend address for production frontend builds; leave it unset for local development so requests use the Vite `/api` proxy.
-
-Do not store secret values directly in the source code.
-
-Do not commit `.env`.
+Deploy compatible frontend and backend clients together. Older frontend builds use the previous status URL and cannot authenticate to this backend. Old browser recovery data is cleared when the updated UI loads. Reverting the backend to the previous release would reintroduce the readable signed analysis format and shared result cache.
 
 ## Privacy
 
-Scanora does not require login or signup.
+Your browser uploads the selected files to Scanora. The backend sends the report contents to Google's Gemini API. Follow-up requests can send extracted report data, your question and recent chat messages to Gemini.
 
-To analyze your reports, the uploaded files and analysis requests are transmitted to the Scanora backend and processed by the Google Gemini API. No data is permanently stored by Scanora.
+Scanora keeps report results temporarily in backend memory for the configured result lifetime, capped by session expiry. Scanora releases original uploaded bytes after processing or cancellation settles. The multipart parser can use OS temporary files during upload and closes them after parsing and validation. Your current browser view keeps report results and chat in memory while open. Refreshing starts a fresh view without restoring the old report or conversation. Scanora has no saved-report history or database.
 
-In short, your reports travel: browser → Scanora backend → Google Gemini for processing. Scanora itself keeps no database, patient history, or saved-report system.
-
-After analysis:
-
-- **Server-side**: Report files and chat context are used only for the current request and are not permanently stored by Scanora. There is no database, patient history, or saved-report system.
-- **Browser-side**: Analysis results and chat history are temporarily stored in the browser's `sessionStorage` so a page refresh can recover the session. This data is scoped to the current tab session and is cleared when the browser session/tab ends.
-- **Google-side processing**: Report content and derived analysis are processed by Google Gemini under Google's terms and policies. Scanora does not control how Google processes or retains data submitted to its API, so Scanora makes no claim that uploaded content is never retained anywhere — only that Scanora itself does not permanently store it.
+Clear Session revokes the Scanora session, clears report results and chat from the browser view, removes retained application-controlled context, and requests local cancellation of active work. Google handles previously transmitted data under its applicable terms and service configuration. Google's terms prohibit sending sensitive, confidential or personal information to the Unpaid Services and describe restrictions on clinical, medical-advice and regulated uses. Before enabling real reports, verify the deployment's billing, applicable terms and permitted use with the provider. [Gemini API Additional Terms of Service](https://ai.google.dev/gemini-api/terms)
 
 ## Medical Safety
 
 Scanora is designed to help users understand and summarize information shown in medical reports.
 
-It provides educational explanations, not a medical diagnosis or treatment recommendation. Assistant answers include a reminder to discuss results with a qualified healthcare professional.
+Scanora provides educational explanations. AI can misread values, units and ranges or give incorrect explanations. Consult a qualified healthcare professional for medical interpretation and decisions.
 
 The AI should not:
 
@@ -250,32 +223,33 @@ The AI should not:
 
 ### Requirements
 
-- Node.js
-- npm
-- Python
-- `GEMINI_API_KEY` and `GEMINI_MODEL` (see `.env.example`)
+- Node.js 22.22.2 or later in the 22.x line and npm (verified with Node.js 22.23.5)
+- CPython 3.14 for the verified dependency lock
+- Gemini configuration for live processing (see `.env.example`)
 
 ### Install Frontend Dependencies
 
 ```bash
 cd frontend
-npm install
+npm ci
 ```
 
 ### Install Backend Dependencies
 
 ```powershell
 cd backend
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pip check
 ```
 
-### Start the Backend
+The development manifest includes the runtime manifest. Use `python -m pip install -r requirements.txt` for runtime-only installs. Both use `requirements.lock.txt` as version constraints.
 
-```bash
+### Start the backend
+
+```powershell
 cd backend
-.\.venv\Scripts\Activate.ps1
-uvicorn main:app --reload --port 8000
+.\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000 --no-access-log
 ```
 
 ### Start the Frontend
@@ -297,19 +271,6 @@ The FastAPI backend runs on:
 http://127.0.0.1:8000
 ```
 
-## Data Handling
-
-Scanora does not use a database.
-
-It does not permanently save:
-
-- patient information
-- uploaded report files
-- report history
-- chat history
-
-Temporary processing data is cleaned up after requests where applicable.
-
 ## Tests
 
 ### Backend
@@ -318,11 +279,11 @@ Temporary processing data is cleaned up after requests where applicable.
 python -m pytest backend/tests/ -v
 ```
 
-Backend tests cover upload validation (extensions, MIME types, magic bytes, per-file/total/count limits), asynchronous analysis task creation and polling, per-file analysis caching, mixed JPG/PNG/PDF requests, rate limiting, chat provenance and error mapping, tolerant analysis-schema validation, Schema v2 page/status/flag/evidence handling, per-file source isolation, source provenance, retry limits, and prompt-boundary configuration. A Gemini PDF integration test is marked `integration` and skipped when `GEMINI_API_KEY` or `GEMINI_MODEL` is unset. When both are configured, the full backend test command runs it and makes a Gemini request; select it explicitly with `-m integration` when desired.
+Backend tests cover file formats and limits, analysis and chat contracts, session isolation and expiry, cancellation, rate limits, schema validation, reference evaluation, evidence and prompt boundaries. Pytest disables dotenv, removes inherited provider credentials, blocks external network I/O and excludes live integrations even if a marker selector is supplied. Vitest blocks unmocked HTTP. The separately gated live evaluation command can incur charges. [Evaluation instructions](backend/evaluation/README.md)
 
 ### Accuracy Evaluation
 
-`backend/evaluation/` is an offline evaluation harness for structured extraction: synthetic ground truth, mocked model outputs, field-level metrics, page-attribution accuracy, field-level abstention accuracy, printed-flag extraction accuracy, attention-classification accuracy, and ambiguity/fabrication rates. It makes no Gemini calls. Run it from `backend/` with `python -m evaluation.runner`; see `backend/evaluation/README.md` for the dataset format and metric definitions.
+`backend/evaluation/` includes offline extraction, source and conversation suites. Run `python -m evaluation.runner`, `python -m evaluation.source_runner` or `python -m evaluation.chat_runner --benchmark` from `backend/`. These commands use synthetic data and make zero provider requests. [Phase 4 evaluation](docs/phase-4-evaluation.md) · [Phase 5 evaluation](docs/phase-5-evaluation.md)
 
 ### Frontend
 
@@ -331,7 +292,7 @@ cd frontend
 npm test
 ```
 
-Frontend tests use Vitest and cover file-selection validation, including format acceptance, 10 MB exact-boundary checks, magic-byte mismatch rejection, and mixed-format multi-file selections; reference-range and qualitative result parsing; attention-only results, unevaluable values, and the no-findings state; post-success file attachment and analysis polling errors; chat composer behavior, retry handling, and per-answer safety reminders; reducer state transitions; analysis/chat concurrency and cancellation; session storage binding; and actionable error handling.
+Frontend tests use Vitest and cover file validation, grouped results, the overview and filters, qualitative and unevaluated values, source attribution and cleanup, finding-specific chat drafts, file attachment and replacement, session expiry, cancellation, retry behavior, and error handling.
 
 ### Frontend Lint and Production Build
 
@@ -347,7 +308,7 @@ npm run build
 
 ## Project Status
 
-Scanora is a student-built AI medical report understanding project focused on a simple upload, analysis, and report-chat experience. Its backend includes an environment-gated live Gemini integration test, so that test depends on provider availability. Unreferenced analysis-stage and report-grouping helpers, their obsolete grouping tests, and an unused hero image have been removed.
+Scanora is a student-built AI medical report understanding project focused on upload, analysis and report chat. See the [Phase 1 report](docs/phase-1-report.md), [Phase 2 report](docs/phase-2-report.md), [Phase 3 report](docs/phase-3-report.md), [Phase 4 report](docs/phase-4-report.md) and [Phase 5 report](docs/phase-5-report.md) for implementation and verification.
 
 ## License
 

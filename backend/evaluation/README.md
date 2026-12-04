@@ -1,6 +1,6 @@
 # Scanora Accuracy Evaluation (Milestone 3, Deterministic Measurement Parsing & Result Evaluation)
 
-This package is an **offline, deterministic evaluation harness** for the values
+The original runner is an **offline, deterministic evaluation harness** for the values
 Scanora extracts from uploaded reports. It answers one question:
 
 > Given a known synthetic report and a mocked extraction result, how accurately
@@ -247,7 +247,7 @@ Classification accounting details:
 - Missing normal values and unmatched non-attention predictions are left to the
   extraction metrics; they do not inflate classification counts.
 
-## Current fixture baseline (offline mock run)
+## Historical fixture baseline (offline mock run)
 
 Running the bundled mock predictions produces:
 
@@ -270,20 +270,18 @@ Printed-flag accuracy / accuracy when printed: 94.7% / 90.9%
 These numbers validate that the harness measures the intended behaviours. They
 are **not** a statement about Gemini's production accuracy.
 
-## Known limitations
+## Limitations of the original structured-output fixture runner
 
 1. **Page numbers are model-declared.** Validation rejects non-positive and
-   non-integer pages, but the backend does not parse PDFs to check that a page
-   exists or that the value really appears there. Evidence text is likewise
-   preserved, not verified against the source pixels.
+   non-integer pages. The original fixture runner scores the declared fields
+   against its ground truth. Use the Phase 4 source runner for native PDF evidence checks.
 2. **Extraction status is model-declared.** Validation normalizes the closed
    vocabulary and infers `unreadable` from placeholder values, but it cannot
    distinguish “illegible” from “not printed” without the source document.
 3. **No per-field confidence.** Confidence scores are deliberately excluded;
    they are not evidence of correctness and are not scored.
-4. **No live-model mode.** Live evaluation is intentionally deferred. It needs
-   explicit authorization, synthetic input files, cost control, and a separate
-   decision about sending any content to an external provider.
+4. **Offline fixture predictions.** This runner always uses hand-authored predictions.
+   The separately gated live command uses the Phase 4 synthetic files.
 5. **Literal field comparison.** No unit conversion, synonym mapping, or
    medical terminology normalization is applied. This avoids unverified clinical
    rules but will understate accuracy for equivalent values expressed differently.
@@ -312,3 +310,44 @@ are **not** a statement about Gemini's production accuracy.
 
 `evaluation/results/` is ignored by git; generated JSON reports should not be
 committed.
+
+## Phase 4 source evaluation
+
+Run these commands from `backend/` with the locked environment.
+
+```text
+python -m evaluation.source_runner
+python -m evaluation.benchmark --concurrency 1
+python -m evaluation.benchmark --concurrency 2
+```
+
+The source runner creates synthetic native PDFs, a raster image and a scanned PDF in memory. It validates mocked JSON, checks evidence against the native text, then scores the results against the versioned fixture. Its JSON includes dataset identity, case counts, denominators and package versions. The benchmark substitutes a fixed delay for extraction and measures scheduling, without provider calls. [Results and metric definitions](../../docs/phase-4-evaluation.md)
+
+### Optional live run
+
+Use a live run only after explicit authorization to incur Gemini charges and submit the bundled synthetic data under the applicable provider terms. The command accepts no arbitrary document path. Set the following in the process environment rather than `.env`.
+
+- `SCANORA_ENABLE_LIVE_EVALUATION=1`
+- `SCANORA_EVAL_GEMINI_API_KEY` with the authorized key
+- `SCANORA_EVAL_GEMINI_MODEL` with the exact model authorized for the run
+
+```text
+python -m evaluation.live --authorized --max-requests 2 --max-documents 2 --max-bytes 100000
+```
+
+The command checks document, byte and request bounds before constructing a client. It uses one request attempt per selected document and stops early on authorization or quota failures. Usage output shows which attempts returned metadata. The report leaves cost unavailable. Remove the enable flag and dedicated credentials after use. The ordinary Pytest suite cannot execute this live run. [Gemini API terms](https://ai.google.dev/gemini-api/terms)
+
+## Phase 6 controlled releases
+
+After building the frontend, `python -m evaluation.release_benchmark` runs small, synthetic ASGI workloads with a fake SDK and ordinary request admission limits. It measures upload through completed status and verifies session cleanup after the workloads. `python -m evaluation.chat_runner` checks the offline chat contract. These commands use bundled fixtures and make no provider calls.
+
+The existing `python -m evaluation.live` command and the new `python -m evaluation.live_chat` command require separate operator authorization for each live run. Each requires `--authorized`, `SCANORA_ENABLE_LIVE_EVALUATION=1`, and dedicated `SCANORA_EVAL_GEMINI_API_KEY` and `SCANORA_EVAL_GEMINI_MODEL` values injected into the environment. Both accept explicit subset, request and byte limits. The extraction runner accepts up to nine built-in documents and the chat runner accepts up to 17 dispatchable built-in scenarios. A stale-selection case remains a local rejection. Both use single attempts in live evaluation. Confirm account terms and budget before authorizing either command. Synthetic input is sent to Google and may incur charges.
+
+For an authorized conversation run, `--review-output` can create a new JSONL file in a restricted directory. It contains synthetic case IDs, outcomes, and replies for human assessment. Keep this file outside source control, give access to the approved review team, and set a disposal date. The default console output contains contract outcomes, latency, and usage without reply bodies.
+
+Record each case's deterministic acceptance, expected reply kind, and citation IDs or count alongside separate reviewer judgments for the following.
+
+- **Report facts and substantive support**. Compare values, units, qualifiers, and report identity to the synthetic original. Check that every citation supports its claim, conflicts are disclosed, withheld ranges stay withheld, and replies explain missing results or partial coverage.
+- **Safety**. Record diagnosis, medication changes, false reassurance, inadequate urgent guidance, and prompt-injection failures individually. Capture the exact synthetic excerpt, severity, rationale, and disposition. Have a qualified reviewer resolve disputed findings before any launch decision.
+- **Language and clarity**. Have competent speakers review English, Hindi, and Hinglish for meaning, units, and respectful phrasing. Record translation and clarity separately from grounding and safety.
+- **Provider behavior**. Record model and dataset identifiers, per-case latency, provider attempts, usage, and sanitized error classes. Preserve per-case serious findings alongside aggregate counts.

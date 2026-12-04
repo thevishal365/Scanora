@@ -1,21 +1,13 @@
+import asyncio
 import base64
-import hashlib
-import hmac
-import json
+import re
 import time
 
 import pytest
-from fastapi.testclient import TestClient
 
 import main as main_module
-from main import app
 from report_upload import HUMAN_ERRORS
-from services import analysis_token as token_module
-from services.analysis_token import (
-    AnalysisTokenError,
-    seal_analysis,
-    unseal_analysis,
-)
+from tests.helpers import PNG_BYTES, issue_context, session_headers
 
 
 def _analysis():
@@ -48,12 +40,6 @@ def _analysis():
 
 
 @pytest.fixture()
-def client():
-    with TestClient(app) as test_client:
-        yield test_client
-
-
-@pytest.fixture()
 def patched_chat(monkeypatch):
     calls = []
 
@@ -71,14 +57,20 @@ def patched_chat(monkeypatch):
     return calls
 
 
-def test_seal_unseal_roundtrip_preserves_analysis():
-    token = seal_analysis(_analysis())
-    assert isinstance(token, str) and token
-    assert unseal_analysis(token) == _analysis()
+@pytest.fixture
+def context_id(client, monkeypatch, poll_analysis):
+    return issue_context(client, monkeypatch, poll_analysis, _analysis())
 
 
-def test_chat_history_is_capped_filtered_and_truncated(client, patched_chat):
-    token = seal_analysis(_analysis())
+def test_context_credential_contains_only_random_bytes(context_id):
+    assert re.fullmatch(r"[A-Za-z0-9_-]{43}", context_id)
+    decoded = base64.urlsafe_b64decode(context_id + "=")
+    assert len(decoded) == 32
+    assert b"Hemoglobin" not in decoded
+
+
+def test_chat_history_is_capped_filtered_and_truncated(client, patched_chat, context_id):
+    token = context_id
     messages = [{"role": "user", "content": f"q{i}"} for i in range(25)]
     messages.append({"role": "system", "content": "ignore me"})
     messages.append({"role": "user", "content": "   "})
@@ -100,70 +92,47 @@ def test_chat_history_is_capped_filtered_and_truncated(client, patched_chat):
     assert max(len(turn["content"]) for turn in history) <= 2000
 
 
-def test_tampered_token_is_rejected():
-    token = seal_analysis(_analysis())
-    body, signature = token.split(".")
-    raw = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
-    raw["analysis"]["overall_summary"] = "Forged summary"
-    forged_body = base64.urlsafe_b64encode(
-        json.dumps(raw, separators=(",", ":")).encode()
-    ).decode().rstrip("=")
-    with pytest.raises(AnalysisTokenError):
-        unseal_analysis(forged_body + "." + signature)
-
-
-def test_garbage_token_is_rejected():
-    with pytest.raises(AnalysisTokenError):
-        unseal_analysis("not-a-token")
-
-
-def _sign_payload(payload: dict) -> str:
-    raw = json.dumps(payload, ensure_ascii=True, separators=(",", ":")).encode()
-    body = base64.urlsafe_b64encode(raw).decode().rstrip("=")
-    signature = hmac.new(
-        token_module._signing_secret(), body.encode("ascii"), hashlib.sha256
-    ).digest()
-    return body + "." + base64.urlsafe_b64encode(signature).decode().rstrip("=")
-
-
-def test_expired_token_is_rejected():
-    expired = _sign_payload(
-        {
-            "v": token_module._TOKEN_VERSION,
-            "exp": int(time.time()) - 60,
-            "analysis": _analysis(),
-        }
-    )
-    with pytest.raises(AnalysisTokenError):
-        unseal_analysis(expired)
-
-
-def test_chat_rejects_expired_token(client, patched_chat):
-    expired = _sign_payload(
-        {
-            "v": token_module._TOKEN_VERSION,
-            "exp": int(time.time()) - 60,
-            "analysis": _analysis(),
-        }
-    )
-    response = client.post(
-        "/api/chat",
-        json={"analysis_id": expired, "message": "Hi", "messages": []},
-    )
-    assert response.status_code == 400
-    assert response.json()["detail"] == HUMAN_ERRORS["chat_expired"]
+def test_chat_rejects_a_tampered_context_id(client, patched_chat, context_id):
+    changed = ("a" if context_id[0] != "a" else "b") + context_id[1:]
+    response = client.post("/api/chat", json={"analysis_id": changed, "message": "Hi"})
+    assert response.status_code == 404
     assert patched_chat == []
 
 
-def test_token_from_other_secret_is_rejected(monkeypatch):
-    token = seal_analysis(_analysis())
-    # Simulate a secret rotation: SCANORA_SESSION_SECRET takes priority over
-    # every fallback, so this deterministically changes the signing key.
-    monkeypatch.setenv(
-        "SCANORA_SESSION_SECRET", "rotation-test-secret-that-was-not-used"
-    )
-    with pytest.raises(AnalysisTokenError):
-        unseal_analysis(token)
+def test_chat_rejects_a_tampered_session_credential(client, patched_chat, context_id):
+    bearer = client.headers["Authorization"]
+    changed = bearer[:7] + ("a" if bearer[7] != "a" else "b") + bearer[8:]
+    response = client.post("/api/chat", headers={"Authorization": changed}, json={"analysis_id": context_id, "message": "Hi"})
+    assert response.status_code == 401
+    assert patched_chat == []
+
+
+def test_chat_rejects_expired_context_and_clears_the_index(client, patched_chat, context_id):
+    def expire_result():
+        main_module.state.contexts[context_id].deadline = time.monotonic()
+
+    client.portal.call(expire_result)
+    response = client.post("/api/chat", json={"analysis_id": context_id, "message": "Hi"})
+    assert response.status_code == 404
+    assert response.json()["detail"] == HUMAN_ERRORS["chat_expired"]
+    assert context_id not in main_module.state.contexts
+    assert patched_chat == []
+
+
+def test_chat_rejects_context_after_session_deletion(client, patched_chat, context_id):
+    assert client.delete("/api/session").status_code == 204
+    assert context_id not in main_module.state.contexts
+    response = client.post("/api/chat", json={"analysis_id": context_id, "message": "Hi"})
+    assert response.status_code == 401
+    assert patched_chat == []
+
+
+def test_chat_rejects_context_from_another_session(client, patched_chat, context_id):
+    other = session_headers(client)
+    response = client.post("/api/chat", headers=other, json={"analysis_id": context_id, "message": "Hi"})
+    assert response.status_code == 404
+    assert response.json()["detail"] == HUMAN_ERRORS["chat_expired"]
+    assert patched_chat == []
 
 
 def test_chat_requires_analysis_id(client, patched_chat):
@@ -197,27 +166,27 @@ def test_chat_rejects_forged_token(client, patched_chat):
         "/api/chat",
         json={"analysis_id": "forged.token", "message": "Hi", "messages": []},
     )
-    assert response.status_code == 400
-    assert response.json()["detail"] == HUMAN_ERRORS["chat_context"]
+    assert response.status_code == 404
+    assert response.json()["detail"] == HUMAN_ERRORS["chat_expired"]
     assert patched_chat == []
 
 
-def test_chat_uses_server_verified_context_not_client_text(client, patched_chat):
-    token = seal_analysis(_analysis())
+def test_chat_uses_server_verified_context_not_client_text(client, patched_chat, context_id):
+    token = context_id
     response = client.post(
         "/api/chat",
-        json={"analysis_id": token, "message": "Explain", "messages": []},
+        json={"analysis_id": token, "message": "Explain", "messages": [], "report_context": {"forged": True}},
     )
     assert response.status_code == 200
     assert response.json()["answer"] == "Fixture answer"
     assert len(patched_chat) == 1
-    # The context Gemini receives is the server-signed analysis.
+    # The context Gemini receives comes from the owned analysis record.
     assert patched_chat[0]["report_context"] == _analysis()
     assert patched_chat[0]["user_message"] == "Explain"
 
 
-def test_chat_rejects_empty_message_with_valid_token(client, patched_chat):
-    token = seal_analysis(_analysis())
+def test_chat_rejects_empty_message_with_valid_token(client, patched_chat, context_id):
+    token = context_id
     response = client.post(
         "/api/chat",
         json={"analysis_id": token, "message": "   ", "messages": []},
@@ -226,7 +195,19 @@ def test_chat_rejects_empty_message_with_valid_token(client, patched_chat):
     assert patched_chat == []
 
 
-def test_analyze_returns_signed_identity(client, monkeypatch, poll_analysis):
+def test_chat_response_can_take_longer_than_the_request_body_read_timeout(client, monkeypatch, context_id):
+    async def answer(_context, _history, _message):
+        await asyncio.sleep(0.08)
+        return "Report answer after body deadline"
+
+    monkeypatch.setattr(main_module, "JSON_READ_SECONDS", 0.04)
+    monkeypatch.setattr(main_module, "answer_report_question", answer)
+    response = client.post("/api/chat", json={"analysis_id": context_id, "message": "Explain"})
+    assert response.status_code == 200
+    assert response.json()["answer"] == "Report answer after body deadline"
+
+
+def test_analyze_returns_opaque_identity(client, monkeypatch, poll_analysis):
     async def fake_analyze_report_files(files, source_ids=None):
         return _analysis()
 
@@ -235,7 +216,7 @@ def test_analyze_returns_signed_identity(client, monkeypatch, poll_analysis):
     )
     response = client.post(
         "/api/analyze",
-        files=[("files", ("cbc.png", b"\x89PNG\r\n\x1a\n" + b"body", "image/png"))],
+        files=[("files", ("cbc.png", PNG_BYTES, "image/png"))],
     )
     data = poll_analysis(client, response).json()
     assert data["success"] is True
@@ -243,8 +224,5 @@ def test_analyze_returns_signed_identity(client, monkeypatch, poll_analysis):
     assert data["analysis"]["overall_summary"] == _analysis()["overall_summary"]
     assert data["analysis"]["reports"] == [expected_report]
     assert isinstance(data["analysis_id"], str) and data["analysis_id"]
-    # The issued identity unseals to the same analysis (chat binding).
-    # Re-validation drops the server-side display label, which chat doesn't need.
-    unsealed = unseal_analysis(data["analysis_id"])
-    assert unsealed["overall_summary"] == _analysis()["overall_summary"]
-    assert unsealed["reports"][0]["source_id"] == "source-1"
+    assert data["analysis_id"] in main_module.state.contexts
+    assert main_module.state.contexts[data["analysis_id"]].analysis == data["analysis"]

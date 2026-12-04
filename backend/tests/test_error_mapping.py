@@ -1,13 +1,10 @@
 import pytest
-from fastapi.testclient import TestClient
 
 import main as main_module
-from main import app
+from tests.helpers import PNG_BYTES, issue_context
 from report_upload import HUMAN_ERRORS
 from services.analysis_schema import GeminiServiceError
-from services.analysis_token import seal_analysis
 
-PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"png-body"
 
 
 def _analysis():
@@ -24,12 +21,6 @@ def _analysis():
             }
         ],
     }
-
-
-@pytest.fixture()
-def client():
-    with TestClient(app) as test_client:
-        yield test_client
 
 
 def _analyze_file(client, monkeypatch, side_effect):
@@ -90,10 +81,9 @@ def _chat(client, monkeypatch, body, side_effect=None):
     return client.post("/api/chat", json=body)
 
 
-def _chat_body(**overrides):
-    body = {"analysis_id": seal_analysis(_analysis()), "message": "Hi", "messages": []}
-    body.update(overrides)
-    return body
+@pytest.fixture
+def chat_body(client, monkeypatch, poll_analysis):
+    return {"analysis_id": issue_context(client, monkeypatch, poll_analysis, _analysis()), "message": "Hi", "messages": []}
 
 
 @pytest.mark.parametrize(
@@ -110,14 +100,14 @@ def _chat_body(**overrides):
         ("not_configured", 503, "not_configured"),
     ],
 )
-def test_chat_error_codes_map_to_status_and_message(client, monkeypatch, code, status, key):
-    response = _chat(client, monkeypatch, _chat_body(), GeminiServiceError(code))
+def test_chat_error_codes_map_to_status_and_message(client, monkeypatch, code, status, key, chat_body):
+    response = _chat(client, monkeypatch, chat_body, GeminiServiceError(code))
     assert response.status_code == status
     assert response.json()["detail"] == HUMAN_ERRORS[key]
 
 
-def test_chat_unexpected_failure_is_generic_and_safe(client, monkeypatch):
-    response = _chat(client, monkeypatch, _chat_body(), RuntimeError("secret-token-123"))
+def test_chat_unexpected_failure_is_generic_and_safe(client, monkeypatch, chat_body):
+    response = _chat(client, monkeypatch, chat_body, RuntimeError("secret-token-123"))
     assert response.status_code == 500
     assert response.json()["detail"] == HUMAN_ERRORS["chat_upstream"]
     assert "secret-token-123" not in response.json()["detail"]

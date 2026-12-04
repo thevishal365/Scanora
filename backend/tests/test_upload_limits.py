@@ -1,22 +1,13 @@
 import pytest
-from fastapi.testclient import TestClient
 
 import main as main_module
-from main import app
 from report_upload import HUMAN_ERRORS, MAX_FILES, MAX_TOTAL_BYTES
 
-PNG_PREFIX = b"\x89PNG\r\n\x1a\n"
+from tests.helpers import PNG_BYTES
 
 
 def _png_of_size(size: int) -> bytes:
-    assert size >= len(PNG_PREFIX)
-    return PNG_PREFIX + b"\x00" * (size - len(PNG_PREFIX))
-
-
-@pytest.fixture()
-def client():
-    with TestClient(app) as test_client:
-        yield test_client
+    return PNG_BYTES[:size].ljust(size, b"\x00")
 
 
 @pytest.fixture()
@@ -47,7 +38,7 @@ def test_exactly_max_files_accepted(client, patched_analyze, poll_analysis):
     response = client.post(
         "/api/analyze",
         files=[
-            ("files", (f"page{i}.png", PNG_PREFIX + b"body", "image/png"))
+            ("files", (f"page{i}.png", PNG_BYTES, "image/png"))
             for i in range(MAX_FILES)
         ],
     )

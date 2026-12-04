@@ -5,6 +5,12 @@ import {
 } from './askAboutFinding'
 
 describe('buildFindingQuestion', () => {
+  it('uses only validated identifiers and trusted question text for a sourced finding', () => {
+    const finding = { sourceId: 'source-2', ordinal: 3, name: 'Untrusted text', value: 'Untrusted value' }
+    expect(buildFindingQuestion(finding)).toBe('Can you explain extracted measurement 3 from report source-2?')
+    expect(findingQuestionSuggestions(finding).join(' ')).not.toMatch(/Untrusted/)
+  })
+
   it('builds the reference-range question from displayed fields only', () => {
     expect(
       buildFindingQuestion({

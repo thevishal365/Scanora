@@ -1,8 +1,7 @@
 import pytest
-from fastapi.testclient import TestClient
 
 import main as main_module
-from main import app
+from tests.helpers import PNG_BYTES
 from report_upload import (
     HUMAN_ERRORS,
     build_source_ids,
@@ -10,7 +9,6 @@ from report_upload import (
 )
 from services.analysis_schema import GeminiServiceError, validate_analysis_payload
 
-PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"png-body"
 
 
 def _report(source_id, name="Test Report"):
@@ -36,12 +34,6 @@ def _report(source_id, name="Test Report"):
 
 def _payload(reports):
     return {"overall_summary": "Fixture summary", "reports": reports}
-
-
-@pytest.fixture()
-def client():
-    with TestClient(app) as test_client:
-        yield test_client
 
 
 def test_source_ids_are_positional_and_distinct():

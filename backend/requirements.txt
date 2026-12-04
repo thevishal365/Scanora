@@ -1,5 +1,8 @@
+-c requirements.lock.txt
 fastapi
 uvicorn
 python-multipart
 python-dotenv
-google-genai
+google-genai>=2.20,<3
+Pillow
+pypdf>=7.2

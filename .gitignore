@@ -1,7 +1,7 @@
 # Secrets
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # Python
 __pycache__/
@@ -9,6 +9,7 @@ __pycache__/
 .venv/
 venv/
 *.egg-info/
+.pytest_cache/
 
 # Node / Vite
 node_modules/
@@ -17,6 +18,9 @@ dist/
 
 # Evaluation output
 backend/evaluation/results/
+
+# Local diagnostics
+*.log
 
 # OS / editor
 .DS_Store

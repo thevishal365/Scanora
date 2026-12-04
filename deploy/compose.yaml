@@ -1,0 +1,21 @@
+services:
+  scanora:
+    build:
+      context: ..
+    network_mode: host
+    env_file:
+      - ${SCANORA_ENV_FILE:?Set the path of a protected production environment file}
+    environment:
+      SCANORA_ENV: production
+      SCANORA_PROVIDER_ENABLED: ${SCANORA_PROVIDER_ENABLED:-0}
+      SCANORA_TRUSTED_PROXIES: 127.0.0.1
+      WEB_CONCURRENCY: "1"
+      SCANORA_REPLICAS: "1"
+    read_only: true
+    tmpfs:
+      - /tmp:size=160m,mode=0700,uid=10001,gid=10001
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 64
+    mem_limit: 1g
+    stop_grace_period: 135s

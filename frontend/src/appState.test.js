@@ -10,6 +10,8 @@ describe('appStateReducer', () => {
     expect(state).toBe(APP_STATES.SUCCESS)
 
     state = appStateReducer(state, { type: APP_ACTIONS.FILES_CHANGED })
+    expect(state).toBe(APP_STATES.SUCCESS)
+    state = appStateReducer(state, { type: APP_ACTIONS.RESET_SCAN })
     expect(state).toBe(APP_STATES.IDLE)
 
     state = appStateReducer(state, { type: APP_ACTIONS.START_ANALYSIS })

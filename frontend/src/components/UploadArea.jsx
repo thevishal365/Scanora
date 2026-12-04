@@ -1,114 +1,92 @@
-import { MAX_FILES, MAX_FILE_BYTES, MAX_TOTAL_BYTES } from '../reportFiles'
+import { useRef, useState } from 'react'
+import { ACCEPTED_REPORTS, MAX_FILES, MAX_FILE_BYTES, MAX_TOTAL_BYTES } from '../reportFiles'
 
-function UploadArea({
-  inputId,
-  errorId,
-  errors,
-  isDragging,
-  disabled,
-  onDragOver,
-  onDragLeave,
-  onDrop,
-  onFilesChosen,
-}) {
-  const maxSizeLabel = `${MAX_FILE_BYTES / (1024 * 1024)} MB`
-  const totalSizeLabel = `${MAX_TOTAL_BYTES / (1024 * 1024)} MB`
-  const hasErrors = errors && errors.length > 0
+const mib = (bytes) => bytes / (1024 * 1024)
+
+function UploadArea({ inputId, errorId, errors, hasFiles, onFilesChosen }) {
+  const inputRef = useRef(null)
+  const dragDepth = useRef(0)
+  const [isDragging, setIsDragging] = useState(false)
+  const hintId = `${inputId}-hint`
+  const hasErrors = errors.length > 0
+
+  function onDragEnter(event) {
+    if (!Array.from(event.dataTransfer.types ?? []).includes('Files')) return
+    event.preventDefault()
+    dragDepth.current += 1
+    setIsDragging(true)
+  }
+
+  function onDragLeave() {
+    dragDepth.current = Math.max(0, dragDepth.current - 1)
+    if (dragDepth.current === 0) setIsDragging(false)
+  }
 
   return (
-    <div className="flex w-full flex-col gap-2">
-      <label
-        htmlFor={inputId}
-        onDragOver={onDragOver}
+    <div className="scanora-upload-field">
+      <div
+        className="scanora-dropzone"
+        data-dragging={isDragging}
+        data-compact={hasFiles}
+        onDragEnter={onDragEnter}
         onDragLeave={onDragLeave}
-        onDrop={onDrop}
-        aria-disabled={disabled ? true : undefined}
-        className={`scanora-dropzone group relative flex flex-col items-center justify-center gap-4 border text-center transition-colors duration-180 focus-within:outline focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-scanora-primary ${
-          disabled
-            ? 'cursor-default border-dashed border-scanora-border bg-scanora-surface-muted opacity-60'
-            : isDragging
-              ? 'cursor-pointer border-2 border-dashed border-scanora-primary bg-scanora-surface-muted shadow-xs'
-              : 'cursor-pointer border-dashed border-scanora-border bg-scanora-surface hover:border-scanora-border-strong hover:bg-scanora-surface-subtle'
-        }`}
+        onDragOver={(event) => {
+          event.preventDefault()
+          event.dataTransfer.dropEffect = 'copy'
+        }}
+        onDrop={(event) => {
+          event.preventDefault()
+          dragDepth.current = 0
+          setIsDragging(false)
+          onFilesChosen(event.dataTransfer.files)
+        }}
       >
         <input
+          ref={inputRef}
           id={inputId}
           type="file"
-          accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf"
+          name="reports"
+          aria-label="Medical report files"
+          accept={ACCEPTED_REPORTS}
           multiple
-          disabled={disabled}
-          className="sr-only"
-          aria-invalid={hasErrors ? true : undefined}
-          aria-describedby={`${inputId}-hint ${errorId}`}
+          hidden
           onChange={(event) => {
             onFilesChosen(event.target.files)
             event.target.value = ''
           }}
         />
-
-        <div
-          aria-hidden="true"
-          className={`scanora-upload-glyph flex size-14 items-center justify-center rounded-full transition-colors duration-180 ${
-            isDragging
-              ? 'bg-scanora-primary text-white'
-              : 'bg-scanora-surface-muted text-scanora-primary group-hover:bg-scanora-brand-soft'
-          }`}
-        >
-          <svg
-            className="size-7"
-            fill="none"
-            viewBox="0 0 24 24"
-            strokeWidth="1.75"
-            stroke="currentColor"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M7.5 18.5a4.5 4.5 0 01-.58-8.96A6 6 0 0118.6 8.6a5 5 0 01.4 9.9M12 21v-9m0 0-3.5 3.5M12 12l3.5 3.5"
-            />
-          </svg>
-        </div>
-
-        <div className="scanora-dropzone-copy flex flex-col items-center gap-2">
-          <span className="scanora-dropzone-title font-heading font-semibold text-scanora-text">
-            {disabled
-              ? 'Analysis in progress…'
-              : isDragging
-                ? 'Drop your reports to attach'
-                : 'Drag and drop your files here'}
+        {!hasFiles && (
+          <span className="scanora-upload-glyph" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10m-7-7 7 7h-7V3m-1 15v-6m-2.5 2.5L12 12l2.5 2.5" />
+            </svg>
           </span>
-          {!disabled && !isDragging && (
-            <span className="scanora-supporting-copy text-scanora-muted">
-              or{' '}
-              <span className="font-medium text-scanora-primary underline decoration-scanora-primary/40 underline-offset-2 group-hover:decoration-scanora-primary">
-                browse from your device
-              </span>
-            </span>
-          )}
-        </div>
-
-        <span
-          id={`${inputId}-hint`}
-          className="scanora-dropzone-hint scanora-file-limit text-scanora-faint"
-        >
-          JPG, JPEG, PNG, or PDF · {maxSizeLabel} per file · {totalSizeLabel} total · Up to {MAX_FILES} files
+        )}
+        <span className="scanora-dropzone-title">
+          {isDragging ? 'Drop your reports to add them' : 'Drag and drop reports here'}
         </span>
-      </label>
-
-      <div
-        id={errorId}
-        role="alert"
-        className={
-          hasErrors
-            ? 'scanora-error flex flex-col gap-2 px-4 py-4 text-sm leading-relaxed'
-            : 'sr-only'
-        }
-      >
-        {errors.map((error, index) => (
-          <p key={index} className="break-words">
-            {error}
-          </p>
-        ))}
+        <button
+          id={`${inputId}-choose`}
+          type="button"
+          className={`scanora-control scanora-focus-ring ${hasFiles ? 'scanora-control-secondary' : 'scanora-control-primary'}`}
+          aria-describedby={hasErrors ? `${hintId} ${errorId}` : hintId}
+          onClick={() => inputRef.current?.click()}
+        >
+          {hasFiles ? 'Add reports' : 'Choose files'}
+        </button>
+      </div>
+      <p id={hintId} className="scanora-upload-limits">
+        JPG, JPEG, PNG or PDF. Up to {MAX_FILES} files, {mib(MAX_FILE_BYTES)} MB per file and {mib(MAX_TOTAL_BYTES)} MB total.
+      </p>
+      <div id={errorId} role="alert" aria-label="File validation">
+        {hasErrors && (
+          <div className="scanora-error">
+            <p className="scanora-alert-title">Some files could not be added</p>
+            <ul>
+              {errors.map((error, index) => <li key={index}>{error}</li>)}
+            </ul>
+          </div>
+        )}
       </div>
     </div>
   )

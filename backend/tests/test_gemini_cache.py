@@ -2,9 +2,10 @@ import asyncio
 from types import SimpleNamespace
 
 from services import gemini_service
+from tests.helpers import FakeGeminiClient
 
 
-def test_identical_analysis_uses_cache_and_returns_isolated_results(monkeypatch):
+def test_identical_uploads_are_sent_separately_and_return_isolated_results(monkeypatch):
     calls = []
 
     class FakeModel:
@@ -29,9 +30,7 @@ def test_identical_analysis_uses_cache_and_returns_isolated_results(monkeypatch)
     monkeypatch.setattr(
         gemini_service.genai,
         "Client",
-        lambda **kwargs: SimpleNamespace(
-            aio=SimpleNamespace(models=FakeModel()),
-        ),
+        lambda **kwargs: FakeGeminiClient(FakeModel()),
     )
     monkeypatch.setattr(
         gemini_service, "_settings", lambda: ("test-api-key", "test-model")
@@ -46,11 +45,11 @@ def test_identical_analysis_uses_cache_and_returns_isolated_results(monkeypatch)
 
     result = asyncio.run(invoke())
 
-    assert len(calls) == 1
+    assert len(calls) == 2
     assert result["reports"][0]["summary"] == "Summary"
 
 
-def test_different_file_content_does_not_reuse_analysis_cache(monkeypatch):
+def test_different_file_content_is_extracted_separately(monkeypatch):
     calls = []
 
     class FakeModel:
@@ -75,9 +74,7 @@ def test_different_file_content_does_not_reuse_analysis_cache(monkeypatch):
     monkeypatch.setattr(
         gemini_service.genai,
         "Client",
-        lambda **kwargs: SimpleNamespace(
-            aio=SimpleNamespace(models=FakeModel()),
-        ),
+        lambda **kwargs: FakeGeminiClient(FakeModel()),
     )
     monkeypatch.setattr(
         gemini_service, "_settings", lambda: ("test-api-key", "test-model")
