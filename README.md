@@ -1,24 +1,19 @@
-# <img src="frontend/public/favicon.svg" alt="" width="28"> Scanora 2.0
+# <img src="frontend/public/favicon.svg" alt="" width="32" height="32"> Scanora
 
-Scanora helps you read medical reports. It extracts measurements from images and PDFs, compares them with the reference ranges printed by the laboratory, and explains findings in plain language. Scanora is for medical education and report understanding. A qualified healthcare professional can assess what a result means for your care.
+Scanora extracts measurements from medical report images and PDFs, compares them with the laboratory’s printed reference ranges, and explains findings in plain language. Scanora is a medical education aid. A qualified healthcare professional can assess what a result means for your care.
 
-[Open Scanora](https://scanora-ai.netlify.app/) · [Documentation](docs/README.md) · [Deployment guide](docs/deployment/netlify-render.md)
+**[Open Scanora](https://scanora-ai.netlify.app/)** · [Project documentation](docs/README.md) · [Deployment guide](docs/deployment/netlify-render.md)
 
+![React 19](https://img.shields.io/badge/React-19-086d78)
+![Python 3.14](https://img.shields.io/badge/Python-3.14-086d78)
+![FastAPI](https://img.shields.io/badge/API-FastAPI-086d78)
 [![Offline quality gates on main](https://github.com/thevishal365/Scanora/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/thevishal365/Scanora/actions/workflows/quality.yml?query=branch%3Amain)
-
-## What you can do
-
-- Upload up to ten JPG, JPEG, PNG, or PDF reports at once. The limits are 10 MiB per file and 30 MiB combined.
-- Browse results by report, search and filter extracted measurements, and see original flags alongside deterministic printed-range comparisons.
-- Open the original report in the browser. For supported native PDFs, inspect which fields match the source text, which disagree, and which could not be independently verified.
-- Use Ask Scanora for report-specific answers with citations or for general questions such as what a measurement means. Replies support English, Hindi, and Hinglish.
-- Use the responsive workspace without an account. Stop analysis or chat, retry a failed report while keeping completed results, and clear the temporary session.
 
 ## Screenshots
 
-These screenshots show the current product with synthetic reports and mocked replies.
+![Scanora report results with a measurement overview and findings grouped by report](docs/assets/screenshots/overview-1440.png)
 
-![Scanora results overview with report-wise findings and source documents](docs/assets/screenshots/overview-1440.png)
+_Screenshots use synthetic reports and mocked replies._
 
 <details>
 <summary>Upload, source viewer, and mobile chat</summary>
@@ -31,7 +26,25 @@ These screenshots show the current product with synthetic reports and mocked rep
 
 </details>
 
-## How it works
+## Key features
+
+- Upload up to ten JPG, JPEG, PNG, or PDF reports at once. The limits are 10 MiB per file and 30 MiB combined.
+- Browse results by report, search and filter extracted measurements, and see original flags alongside deterministic printed-range comparisons.
+- Open the original report in the browser. For supported native PDFs, inspect which fields match the source text, which disagree, and which could not be independently verified.
+- Use Ask Scanora for report-specific answers with citations or for general questions such as what a measurement means. Replies support English, Hindi, and Hinglish.
+- Use the responsive workspace without an account. Stop analysis or chat, retry a failed report while keeping completed results, and clear the temporary session.
+
+## Technology stack
+
+| Area | Tools |
+| --- | --- |
+| Frontend | React, Vite, Tailwind CSS, PDF.js for original PDFs, and React Markdown with a restricted set of elements for chat |
+| Backend | Python, FastAPI, and Uvicorn |
+| Report processing | Google GenAI SDK for Gemini, pypdf for native PDF text inspection, and Pillow for image validation |
+| Hosting | Netlify for the frontend and Render for the API |
+| Testing | Vitest, pytest, Playwright, and axe-core |
+
+## Architecture
 
 ```text
 Upload → file validation → Gemini extraction per file → structured schema validation
@@ -39,9 +52,9 @@ Upload → file validation → Gemini extraction per file → structured schema 
       → results, original source viewer, and Ask Scanora
 ```
 
-React, Vite, and Tailwind CSS power the frontend. PDF.js renders original PDFs, and React Markdown renders chat within a restricted set of elements. The Python FastAPI backend uses the Google GenAI SDK for Gemini, pypdf for native text inspection, and Pillow for image validation.
-
 Netlify serves the frontend. It calls the native Python backend on Render directly over HTTPS. Production CORS accepts the configured frontend origins. Anonymous session bearers scope access to results, tasks, and chat context. The backend keeps this state in process, so production runs one Uvicorn worker and one replica. A restart ends existing sessions. [Architecture and API](docs/architecture.md)
+
+### Project structure
 
 ```text
 backend/
@@ -82,7 +95,7 @@ npm.cmd run dev
 
 Open the localhost URL printed by Vite. Its development proxy forwards `/api` to `127.0.0.1:8000`. With provider dispatch disabled, use the [synthetic browser QA setup](docs/qa/README.md) to exercise upload, analysis, and chat without a Gemini key.
 
-### Environment variables
+## Configuration
 
 | Setting | Purpose |
 | --- | --- |
@@ -94,7 +107,7 @@ Open the localhost URL printed by Vite. Its development proxy forwards `/api` to
 
 For local configuration, [.env.example](.env.example) lists defaults for retention, concurrency, provider budgets, and shutdown. The backend can load a root `.env` in development. Keep credentials in protected backend configuration. The local startup example explicitly skips dotenv.
 
-## Verification
+## Testing and quality checks
 
 From `backend/`, use the installed development environment.
 
@@ -105,7 +118,7 @@ From `backend/`, use the installed development environment.
 .\.venv\Scripts\python.exe -m evaluation.chat_runner
 ```
 
-From `frontend/`:
+Run the frontend checks from `frontend/`.
 
 ```powershell
 npm.cmd test
@@ -129,6 +142,12 @@ AI can misread names, values, units, and ranges or give incorrect explanations. 
 
 Expand authorized evaluation across report layouts and supported languages. Complete physical-device and assistive-technology QA and resolve the remaining production readiness gates before broader use.
 
+## Documentation
+
+[Documentation index](docs/README.md) · [Design guide](DESIGN.md) · [GitHub release checklist](docs/github-release-checklist.md)
+
+The changelog records Scanora 2.0 milestones and unreleased changes. [Changelog](CHANGELOG.md)
+
 ## License and attribution
 
-The repository contains no license file. The app footer credits Vishal with LLMs. See the [changelog](CHANGELOG.md) for implementation milestones.
+The repository contains no license file. The app footer credits Vishal with LLMs.
