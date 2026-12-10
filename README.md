@@ -16,18 +16,18 @@ Scanora helps you read medical reports. It extracts measurements from images and
 
 ## Screenshots
 
-These QA captures use synthetic reports and mocked replies.
+These screenshots show the current product with synthetic reports and mocked replies.
 
-![Scanora results overview with report-wise findings and source documents](docs/qa/phase-4/screenshots/overview-1440.png)
+![Scanora results overview with report-wise findings and source documents](docs/assets/screenshots/overview-1440.png)
 
 <details>
 <summary>Upload, source viewer, and mobile chat</summary>
 
-![Scanora landing and report upload workspace](docs/qa/phase-2/after/landing-1440.png)
+![Scanora landing and report upload workspace](docs/assets/screenshots/landing-1440.png)
 
-![Original synthetic PDF and field-level source comparison in Scanora](docs/qa/phase-5/after/citation-original.png)
+![Original synthetic PDF and field-level source comparison in Scanora](docs/assets/screenshots/citation-original.png)
 
-<img src="docs/qa/phase-5/after/answer-390.png" alt="Ask Scanora citation and composer at a mobile viewport" width="320">
+<img src="docs/assets/screenshots/answer-390.png" alt="Ask Scanora citation and composer at a mobile viewport" width="320">
 
 </details>
 

@@ -13,7 +13,8 @@
 | Data handling and security boundaries | [Data flow and retention](security/data-flow-and-retention.md) · [Threat model](security/threat-model.md) |
 | Synthetic evaluation and bounded live review | [Evaluation guide](../backend/evaluation/README.md) · [Conversation quality refinement](conversation-quality-refinement.md) |
 | Browser fixtures, local commands, and evidence | [Browser QA](qa/README.md) |
-| UI design and implementation milestones | [Design guide](../DESIGN.md) · [Changelog](../CHANGELOG.md) |
+| Brand assets, UI design, and current screenshots | [Design guide](../DESIGN.md) · [Product screenshots](../README.md#screenshots) |
+| Implementation milestones | [Changelog](../CHANGELOG.md) |
 
 ## Implementation archive
 

@@ -35,6 +35,8 @@ The runner defaults to Chromium and `http://127.0.0.1:8184`. To use Firefox or W
 
 For the Phase 4 extraction and evidence suite, start the fixture server with `--chat-fixtures` on port `8180` and omit `--production-policy`. Keep the same fixture and tool settings and run `node docs/qa/phase-4/run.cjs`. Its default capture directory is the ignored `docs/qa/output/phase-4/`.
 
+Use the loopback fixture server to refresh the current product screenshots in [`docs/assets/screenshots/`](../assets/screenshots/). Use synthetic reports and mocked replies for those captures. The phase folders below record the application at the time of each QA pass.
+
 ## Archived QA evidence
 
 - [Phase 2 · Responsive workflow](phase-2/README.md)
