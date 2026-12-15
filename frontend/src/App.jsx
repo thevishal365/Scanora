@@ -633,7 +633,7 @@ function App() {
               </div>
             </div>
             <footer className="scanora-landing-footer">
-              <span>No account needed</span>
+              <span>© 2026 Scanora</span>
               <span>Created by <a className="scanora-focus-ring" href="https://x.com/thevishal365" target="_blank" rel="noopener noreferrer">Vishal</a> with LLMs</span>
             </footer>
           </>

@@ -150,4 +150,6 @@ The changelog records Scanora 2.0 milestones and unreleased changes. [Changelog]
 
 ## License and attribution
 
-The repository contains no license file. The app footer credits Vishal with LLMs.
+© 2026 Scanora. Created by [Vishal](https://x.com/thevishal365) with LLMs.
+
+The repository contains no license file.
