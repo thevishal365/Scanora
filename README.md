@@ -153,3 +153,7 @@ The changelog records Scanora 2.0 milestones and unreleased changes. [Changelog]
 © 2026 Scanora. Created by [Vishal](https://x.com/thevishal365) with LLMs.
 
 The repository contains no license file.
+
+Scanora uses [Google Gemini](https://ai.google.dev/) for AI-powered medical report analysis.
+
+Third-party libraries, services, and AI models are subject to their respective licenses and terms of use.
