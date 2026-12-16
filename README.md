@@ -1,4 +1,4 @@
-# <img src="frontend/public/favicon.svg" alt="" width="32" height="32"> Scanora
+# Scanora
 
 Scanora extracts measurements from medical report images and PDFs, compares them with the laboratory’s printed reference ranges, and explains findings in plain language. Scanora is a medical education aid. A qualified healthcare professional can assess what a result means for your care.
 
