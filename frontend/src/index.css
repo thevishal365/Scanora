@@ -548,7 +548,6 @@ button {
 
 .scanora-landing-footer a {
   display: inline-flex;
-  min-width: var(--scanora-target);
   min-height: var(--scanora-target);
   align-items: center;
   justify-content: center;
