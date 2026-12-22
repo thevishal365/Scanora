@@ -4,6 +4,7 @@ import AnalysisProgress from './components/AnalysisProgress'
 import ImagePreviewList from './components/ImagePreviewList'
 import ScanoraDialog from './components/ScanoraDialog'
 import { clearLegacyScanoraStorage } from './chatStorage'
+import { HomeNavigation, HomeInformation } from './components/HomeInformation'
 import ScanoraBrand from './components/ScanoraBrand'
 import UploadArea from './components/UploadArea'
 import { messageFromResponse } from './errors'
@@ -518,15 +519,7 @@ function App() {
               Clear Session
             </button>
           ) : (
-            <button
-              type="button"
-              aria-haspopup="dialog"
-              aria-controls="medical-disclaimer-dialog"
-              className="scanora-text-control scanora-focus-ring"
-              onClick={openDisclaimer}
-            >
-              Privacy &amp; safety
-            </button>
+            <HomeNavigation onPrivacy={openDisclaimer} />
           )}
         </div>
       </header>
@@ -575,7 +568,7 @@ function App() {
           </section>
         ) : (
           <>
-            <div className="scanora-landing">
+            <div id="overview" tabIndex={-1} className="scanora-landing">
               <div className="scanora-intro">
                 <h1 id="upload-heading" tabIndex={-1} className="scanora-page-title">Understand your medical reports.</h1>
                 <p className="scanora-hero-copy">
@@ -632,10 +625,7 @@ function App() {
                 <p>AI can misread results. Check important values against your report and discuss health decisions with a qualified healthcare professional.</p>
               </div>
             </div>
-            <footer className="scanora-landing-footer">
-              <span>© 2026 Scanora</span>
-              <span>Created by <a className="scanora-focus-ring" href="https://x.com/thevishal365" target="_blank" rel="noopener noreferrer">Vishal</a> with LLMs</span>
-            </footer>
+            <HomeInformation />
           </>
         )}
       </main>
@@ -665,7 +655,7 @@ function App() {
         id="medical-disclaimer-dialog"
         open={showDisclaimerModal}
         returnFocusRef={disclaimerOpener}
-        title="Privacy and medical limitations"
+        title="Data & Privacy"
         description="AI may misread report values or give incorrect explanations. Use Scanora as an educational reading aid and consult a qualified healthcare professional for medical interpretation and decisions."
         onDismiss={() => setShowDisclaimerModal(false)}
       >

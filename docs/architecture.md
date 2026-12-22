@@ -7,6 +7,7 @@ Netlify serves a static React application built with Vite. The frontend calls th
 | Area | Files and responsibilities |
 | --- | --- |
 | Application and upload lifecycle | `App.jsx` coordinates file selection, analysis, retry, session cleanup, and the results workspace. `appState.js` owns reducer transitions, and `runScope.js` handles cancellation and stale responses. |
+| Homepage | `ScanoraBrand` links home. `HomeInformation.jsx` exports the responsive navigation and informational sections. The Privacy button opens the shared `ScanoraDialog` through `App.jsx`. |
 | Upload and progress | `reportFiles.js` checks browser-side upload limits. `UploadArea` and `AnalysisProgress` display selection, per-report progress, and actions. |
 | Results and original sources | `resultsModel.js` prepares view data. `AnalysisResultView`, `ResultMeasurement`, and `ReportSourceViewer` display reports, fields, verification status, and the original files. `PdfReport` loads on demand. |
 | Conversation | `ReportChat` owns composer and send state, `chatConversation.js` validates the version 2 response envelope, and `ChatAnswer` resolves citations. `ChatMarkdown` loads on demand and uses restricted markup. |

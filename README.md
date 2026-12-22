@@ -9,6 +9,8 @@ Scanora extracts measurements from medical report images and PDFs, compares them
 ![FastAPI](https://img.shields.io/badge/API-FastAPI-086d78)
 [![Offline quality gates on main](https://github.com/thevishal365/Scanora/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/thevishal365/Scanora/actions/workflows/quality.yml?query=branch%3Amain)
 
+The Report Insight symbol sits above the SCANORA wordmark. On the homepage, **Overview** returns to the upload area, **How it works** explains the three steps, and **About** introduces the project. Open **Privacy** to read **Data & Privacy** before choosing a report. Frequently asked questions follow the About section.
+
 ## Screenshots
 
 ![Scanora report results with a measurement overview and findings grouped by report](docs/assets/screenshots/overview-1440.png)
@@ -16,9 +18,11 @@ Scanora extracts measurements from medical report images and PDFs, compares them
 _Screenshots use synthetic reports and mocked replies._
 
 <details>
-<summary>Upload, source viewer, and mobile chat</summary>
+<summary>Desktop and mobile homepage, privacy, source viewer, and mobile chat</summary>
 
 ![Scanora landing and report upload workspace](docs/assets/screenshots/landing-1440.png)
+
+[Full desktop homepage](docs/assets/screenshots/homepage-1440.png) · [Mobile homepage](docs/assets/screenshots/homepage-390.png) · [Data & Privacy dialog](docs/assets/screenshots/privacy-1440.png)
 
 ![Original synthetic PDF and field-level source comparison in Scanora](docs/assets/screenshots/citation-original.png)
 
@@ -38,7 +42,7 @@ _Screenshots use synthetic reports and mocked replies._
 
 | Area | Tools |
 | --- | --- |
-| Frontend | React, Vite, Tailwind CSS, PDF.js for original PDFs, and React Markdown with a restricted set of elements for chat |
+| Frontend | React, Vite, Tailwind CSS, Lucide React, PDF.js for original PDFs, and React Markdown with a restricted set of elements for chat |
 | Backend | Python, FastAPI, and Uvicorn |
 | Report processing | Google GenAI SDK for Gemini, pypdf for native PDF text inspection, and Pillow for image validation |
 | Hosting | Netlify for the frontend and Render for the API |

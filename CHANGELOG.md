@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Replaced the S monogram with the Report Insight symbol, stacked it above SCANORA, and refreshed the browser icons and tab title.
+- Added responsive homepage navigation, a three-step guide, project background, and frequently asked questions. Privacy opens Data & Privacy. The footer now uses the current year.
+
 - Reorganized the README and documentation index around current setup, architecture, operations, and historical evidence.
 - Removed byte-identical QA copies and isolated new browser captures from archived evidence.
 - Removed unused stylesheet rules and an unused offline evaluation formatter.

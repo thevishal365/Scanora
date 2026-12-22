@@ -178,7 +178,7 @@ describe('upload landing page', () => {
     expect(workspace.getByText(/Up to 10 files, 10 MB per file and 30 MB total/)).toBeTruthy()
     expect(workspace.getByText(/Google Gemini for processing/)).toBeTruthy()
     expect(workspace.queryByRole('button', { name: /analyze/i })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Privacy & safety' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Privacy' })).toBeTruthy()
     const native = container.querySelector('input[type="file"]')
     const openPicker = vi.spyOn(native, 'click')
     fireEvent.click(workspace.getByRole('button', { name: 'Choose files' }))
@@ -236,7 +236,7 @@ describe('medical disclaimer modal', () => {
   it('shows actual retention and closes with the confirmation button', async () => {
     render(<App />)
 
-    const opener = screen.getByRole('button', { name: 'Privacy & safety' })
+    const opener = screen.getByRole('button', { name: 'Privacy' })
     opener.focus()
     fireEvent.click(opener)
 
@@ -245,7 +245,7 @@ describe('medical disclaimer modal', () => {
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Close' }))
     expect(
       screen.getByRole('heading', {
-        name: 'Privacy and medical limitations',
+        name: 'Data & Privacy',
       }),
     ).toBeTruthy()
     expect(screen.getByText(/AI may misread report values/)).toBeTruthy()
@@ -258,13 +258,13 @@ describe('medical disclaimer modal', () => {
 
   it('closes on Escape or when the backdrop is clicked', () => {
     render(<App />)
-    fireEvent.click(screen.getByRole('button', { name: 'Privacy & safety' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Privacy' }))
 
     const dialog = screen.getByRole('dialog')
     fireEvent.keyDown(dialog, { key: 'Escape' })
     expect(dialog.open).toBe(false)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Privacy & safety' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Privacy' }))
     const reopenedDialog = screen.getByRole('dialog')
     fireEvent.click(reopenedDialog)
     expect(reopenedDialog.open).toBe(false)
@@ -290,7 +290,7 @@ describe('medical disclaimer modal', () => {
     await addFile(container, 'cbc.jpg')
     await clickAnalyze()
     fireEvent.click(screen.getByRole('button', { name: 'How your reports are handled' }))
-    const dialog = within(screen.getByRole('dialog', { name: 'Privacy and medical limitations' }))
+    const dialog = within(screen.getByRole('dialog', { name: 'Data & Privacy' }))
     pendingRequests[0].resolve(analysisResponse('id-dialog-result', 'Summary'))
     const heading = await screen.findByText('Report results')
     fireEvent.click(dialog.getByRole('button', { name: 'Close' }))
@@ -317,7 +317,7 @@ describe('analysis concurrency guards', () => {
     pendingRequests[0].resolve(analysisResponse('id-1', 'Summary One'))
     await screen.findByRole('heading', { name: 'Report results' })
     await screen.findByText(/Finding id-1/)
-    expect(screen.queryByRole('button', { name: 'Privacy & safety' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Privacy' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Clear Session' })).toBeTruthy()
   })
 

@@ -527,16 +527,19 @@ button {
 }
 
 .scanora-landing-footer {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto 1fr;
   align-items: center;
-  justify-content: space-between;
   column-gap: var(--scanora-space-4);
   margin-block-start: auto;
   padding-block: var(--scanora-space-2) max(var(--scanora-space-2), env(safe-area-inset-bottom));
   border-block-start: 1px solid var(--color-scanora-border);
   color: var(--color-scanora-muted);
   font-size: var(--scanora-type-caption);
+}
+
+.scanora-landing-footer > :last-child {
+  text-align: right;
 }
 
 .scanora-landing-footer a,

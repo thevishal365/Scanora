@@ -27,16 +27,16 @@ Pending and informational notices use slate on recessed sage. Disabled actions u
 
 ## Brand mark
 
-The Scanora mark is a custom white S on a rounded primary teal tile. The two angled terminals suggest a scanning pass, and the open curves keep the letter readable at 16 px. The mark uses surface white (`#FFFFFF`) and primary teal (`#086D78`). The uppercase wordmark uses the system sans stack in primary teal. Georgia carries editorial headings.
+The Report Insight mark pairs a deep teal (#086D78) document with a turquoise (#14B8A6) magnifying glass. The background and lens are transparent. The uppercase wordmark uses the system sans stack in primary teal. Georgia carries editorial headings.
 
 | Asset | Use |
 | --- | --- |
-| [SVG master](frontend/public/favicon.svg) | Header, scalable favicon, and repository README |
+| [SVG master](frontend/public/favicon.svg) | Header and scalable favicon |
 | [16 px PNG](frontend/public/favicon-16x16.png) and [32 px PNG](frontend/public/favicon-32x32.png) | Raster browser fallbacks |
 | [ICO](frontend/public/favicon.ico) | 16, 32, and 48 px browser fallbacks |
-| [180 px Apple touch icon](frontend/public/apple-touch-icon.png) | Full-bleed teal tile for the platform's corner mask |
+| [180 px Apple touch icon](frontend/public/apple-touch-icon.png) | Transparent Report Insight symbol |
 
-Regenerate the raster variants from the SVG master when the mark changes. Update the SVG cache version in both [the header component](frontend/src/components/ScanoraBrand.jsx) and [the HTML icon declaration](frontend/index.html) together.
+Regenerate the raster variants from the SVG master when the mark changes. Update the icon cache version in both [the header component](frontend/src/components/ScanoraBrand.jsx) and [the HTML icon declaration](frontend/index.html) together.
 
 ## Type, spacing and layout
 
@@ -53,7 +53,8 @@ The spacing scale is 4, 8, 12, 16, 24 and 32 px. Panels use a 12 px radius, cont
 
 ## Scoped patterns
 
-- **Application shell.** Keep the Scanora monogram and wordmark, a keyboard skip link, a real header landmark and one main landmark. Show Privacy & safety before a session starts. Show Clear Session when an analysis or session is active.
+- **Application shell.** Keep the Report Insight symbol centered above the Scanora wordmark, a keyboard skip link, a real header landmark and one main landmark. Before a session starts, show Overview, How it works, About, and Privacy in that order. Group them under Menu through 40rem. Privacy opens the Data & Privacy dialog and regains focus after dismissal. Show Clear Session when an analysis or session is active.
+- **Homepage.** Keep the upload workspace first. Follow it with three illustrated steps under How Scanora works, the About Scanora section, and five expandable frequently asked questions. Respect reduced motion for section links. The footer pairs the current copyright year on the left with "Created by [Vishal](https://x.com/thevishal365) with LLMs." on the right.
 - **Upload workspace.** The empty state offers one Choose files button and a drag-and-drop area. Show supported formats and file limits beside the chooser. After files are selected, Add reports and Clear files are secondary controls. The primary action names the selected report count. Keep the processing disclosure visible before analysis starts.
 - **File rows.** Show an undistorted, lazy-loaded image thumbnail or a PDF marker, full wrapping filename, format, size and a named Remove action. Fall back to a file marker when the image fails. Create image object URLs for the selected rows and revoke them on removal, preview failure, or unmount.
 - **Progress and recovery.** Use the same workspace for starting, uploading, queued and processing states. Change the status when the actual task phase changes, show the number of selected reports and offer a labeled Stop analysis action. Show the pending cancellation message before the server replies. Keep selected files available after cancellation, recoverable errors or expiry. Place file and analysis errors beside the relevant controls.
